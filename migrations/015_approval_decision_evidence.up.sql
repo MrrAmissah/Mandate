@@ -1,9 +1,7 @@
 BEGIN;
 
 ALTER TABLE mandate.approvals
-  ADD COLUMN decision_evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
-  ADD CONSTRAINT approvals_decision_reason_length
-    CHECK (decision_reason IS NULL OR char_length(decision_reason) <= 2000);
+  ADD COLUMN decision_evidence jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE OR REPLACE FUNCTION mandate.validate_approval_decision_evidence(value jsonb)
 RETURNS boolean
@@ -228,6 +226,12 @@ BEGIN
        AND id = NEW.id;
 
     IF NEW.status IN ('APPROVED', 'REJECTED') THEN
+      IF current_approval.decision_reason IS NOT NULL AND (
+           char_length(btrim(current_approval.decision_reason)) < 1
+           OR char_length(current_approval.decision_reason) > 2000
+         ) THEN
+        RAISE EXCEPTION 'approval decision comment is invalid';
+      END IF;
       IF current_approval.expires_at IS NOT NULL AND current_approval.expires_at <= clock_timestamp() THEN
         RAISE EXCEPTION 'approval decision cannot commit after expiry deadline';
       END IF;
