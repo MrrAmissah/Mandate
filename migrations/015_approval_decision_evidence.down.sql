@@ -197,7 +197,6 @@ $$;
 ALTER TABLE mandate.approvals
   DROP CONSTRAINT IF EXISTS approvals_decision_evidence_state,
   DROP CONSTRAINT IF EXISTS approvals_decision_evidence_shape,
-  DROP CONSTRAINT IF EXISTS approvals_decision_reason_length,
   DROP COLUMN IF EXISTS decision_evidence;
 
 DROP FUNCTION IF EXISTS mandate.validate_approval_decision_evidence(jsonb);
