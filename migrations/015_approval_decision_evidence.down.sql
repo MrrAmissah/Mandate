@@ -28,7 +28,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS approvals_evidence_immutability_guard ON mandate.approvals;
 CREATE TRIGGER approvals_evidence_immutability_guard
