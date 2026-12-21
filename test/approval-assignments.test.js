@@ -170,6 +170,20 @@ test('runtime approval decisions derive approver identity from authentication, n
     assert.equal(decisionAudit.data.assignmentId, approvalResult.body.assignment.id);
     assert.equal(decisionAudit.data.decisionReason, 'Reviewed');
     assert.deepEqual(decisionAudit.data.evidence, decided.body.decisionEvidence);
+
+    const evidenceSubstitution = await post(
+      server.baseUrl,
+      `/v1/approvals/${approvalResult.body.id}/decide`,
+      apiKey,
+      {
+        decision: 'APPROVED',
+        reason: 'Changed after commit',
+        evidence: [{ type: 'OTHER', url: 'https://example.com/different-evidence' }]
+      },
+      'real-decision'
+    );
+    assert.equal(evidenceSubstitution.response.status, 409);
+    assert.equal(evidenceSubstitution.body.error.code, 'IDEMPOTENCY_CONFLICT');
   } finally {
     await server.close();
   }
