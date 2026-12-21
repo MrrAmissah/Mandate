@@ -170,6 +170,7 @@ test('runtime approval decisions derive approver identity from authentication, n
     assert.equal(decisionAudit.data.assignmentId, approvalResult.body.assignment.id);
     assert.equal(decisionAudit.data.decisionReason, 'Reviewed');
     assert.deepEqual(decisionAudit.data.evidence, decided.body.decisionEvidence);
+    assert.equal(decisionAudit.createdAt, decided.body.decidedAt);
 
     const evidenceSubstitution = await post(
       server.baseUrl,
