@@ -137,7 +137,7 @@ test('backup uses one exported snapshot and keeps the destination reserved until
         return {
           rows: [
             { version: '015_approval_decision_evidence' },
-            { version: '015_approval_decision_evidence' },
+            { version: '014_approval_expiry' },
             { version: '013_approval_inbox_indexes' },
             { version: '012_approval_decision_credential_evidence' },
             { version: '011_approval_assignments' }
@@ -214,7 +214,7 @@ test('restore verification requires exact migration and critical-table counts', 
   );
 });
 
-test('approval authority, assignment, and expiry evidence require the current recovery schema', () => {
+test('approval authority, expiry, and decision evidence require the current recovery schema', () => {
   for (const table of [
     'approver_identities',
     'approver_credential_bindings',
