@@ -168,6 +168,8 @@ Approval responses may contain:
 - `expirationReason` — `DEADLINE_ELAPSED` for worker expiry;
 - `expirationRequestId` — immutable system correlation identifier.
 
+A decision request may additionally contain one optional `reason` and up to eight `evidence` references. Evidence references are typed HTTPS metadata only; userinfo, query strings and fragments are rejected, and the server never fetches the referenced resource. The committed approval response exposes the normalized references as `decisionEvidence`. Reusing an idempotency key with a different comment or evidence set is a payload conflict, not an edit.
+
 A validly approved request does not obtain unlimited lifetime: if it is not consumed before `expiresAt`, PostgreSQL rejects consumption and the expiry worker may materialize it as `EXPIRED`.
 
 ## 9. Pagination
