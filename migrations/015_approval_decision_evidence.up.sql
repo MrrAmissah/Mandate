@@ -81,6 +81,41 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.status <> 'PENDING'
+       OR NEW.decided_at IS NOT NULL
+       OR NEW.decided_by IS NOT NULL
+       OR NEW.decided_by_approver_id IS NOT NULL
+       OR NEW.decision_reason IS NOT NULL
+       OR NEW.decision_evidence <> '[]'::jsonb
+       OR NEW.cancelled_at IS NOT NULL
+       OR NEW.cancelled_by_credential_id IS NOT NULL
+       OR NEW.cancellation_reason IS NOT NULL
+       OR NEW.expired_at IS NOT NULL
+       OR NEW.expiration_reason IS NOT NULL
+       OR NEW.expiration_request_id IS NOT NULL
+       OR NEW.consumed_at IS NOT NULL
+       OR NEW.consumed_by_decision_id IS NOT NULL THEN
+      RAISE EXCEPTION 'approval must be created as clean pending authority';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NEW.decided_at IS NULL THEN
+    IF NEW.decided_by IS NOT NULL
+       OR NEW.decided_by_approver_id IS NOT NULL
+       OR NEW.decision_reason IS NOT NULL
+       OR NEW.decision_evidence <> '[]'::jsonb THEN
+      RAISE EXCEPTION 'approval decision fields require a decision timestamp';
+    END IF;
+  ELSE
+    IF NEW.decided_by IS NULL
+       OR NEW.decided_by_approver_id IS NULL
+       OR NEW.status NOT IN ('APPROVED', 'REJECTED', 'CONSUMED', 'EXPIRED') THEN
+      RAISE EXCEPTION 'approval decision provenance is incomplete';
+    END IF;
+  END IF;
+
   IF OLD.decided_at IS NOT NULL AND (
        NEW.decided_at IS DISTINCT FROM OLD.decided_at
        OR NEW.decided_by IS DISTINCT FROM OLD.decided_by
@@ -89,11 +124,6 @@ BEGIN
        OR NEW.decision_evidence IS DISTINCT FROM OLD.decision_evidence
      ) THEN
     RAISE EXCEPTION 'approval decision evidence is immutable';
-  END IF;
-
-  IF OLD.decided_by_approver_id IS NOT NULL
-     AND NEW.decided_by_approver_id IS DISTINCT FROM OLD.decided_by_approver_id THEN
-    RAISE EXCEPTION 'approval decision approver identity is immutable';
   END IF;
 
   IF OLD.cancelled_at IS NOT NULL AND (
@@ -115,6 +145,11 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+DROP TRIGGER IF EXISTS approvals_evidence_immutability_guard ON mandate.approvals;
+CREATE TRIGGER approvals_evidence_immutability_guard
+BEFORE INSERT OR UPDATE ON mandate.approvals
+FOR EACH ROW EXECUTE FUNCTION mandate.guard_approval_evidence_immutability();
 
 CREATE OR REPLACE FUNCTION mandate.validate_approval_operational_transition()
 RETURNS trigger
