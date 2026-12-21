@@ -114,6 +114,7 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
     for (const evidence of [
       [{ type: 'DOCUMENT', url: 'https://example.com/evidence?token=secret' }],
       [{ type: 'DOCUMENT', url: 'https://example.com/evidence', secret: 'nope' }],
+      [{ type: 'DOCUMENT', url: 'https://example.com/evidence', label: ' padded label ' }],
       [{ url: 'https://example.com/evidence' }],
       [{ type: 'DOCUMENT' }]
     ]) {
@@ -147,6 +148,22 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
       /approval decision comment is invalid/
     );
     assert.equal((await store.get('approvals', ownership, oversizedComment.approval.id)).status, 'PENDING');
+
+    const paddedComment = await createAssignedApproval('Reject non-canonical direct SQL decision comment');
+    await assert.rejects(
+      pool.query(
+        `UPDATE mandate.approvals
+            SET status='APPROVED',
+                decided_at=$3,
+                decided_by=$4,
+                decided_by_approver_id=$4,
+                decision_reason=' padded decision '
+          WHERE tenant_id=$1 AND environment='test' AND id=$2`,
+        [tenantId, paddedComment.approval.id, later(1).toISOString(), approver.id]
+      ),
+      /approval decision comment is invalid/
+    );
+    assert.equal((await store.get('approvals', ownership, paddedComment.approval.id)).status, 'PENDING');
 
     const compatibilityMismatch = await createAssignedApproval('Reject mismatched compatibility actor');
     await assert.rejects(
