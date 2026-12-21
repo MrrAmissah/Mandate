@@ -388,7 +388,9 @@ export function createApprovalOperationsHandler(runtime, fallback) {
                 decision: decided.approval.status,
                 approverId: decided.approver.id,
                 credentialId: authentication.credentialId,
-                assignmentId: decided.assignment.id
+                assignmentId: decided.assignment.id,
+                decisionReason: decided.approval.decisionReason,
+                evidence: decided.approval.decisionEvidence
               }
             });
             return decided.approval;
