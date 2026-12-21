@@ -67,6 +67,8 @@ This makes the database the final arbiter even if application code attempts eith
 
 Migration `014_approval_expiry` makes approval deadlines durable and database-authoritative rather than a UI/inbox observation.
 
+Migration `015_approval_decision_evidence` makes the decision explanation and external evidence-reference set part of canonical approval state. New approvals must enter as clean `PENDING` rows; a decision persists status, decision time, authenticated approver identity, optional comment, and bounded evidence references atomically. A deferred PostgreSQL guard requires the immutable `approval.decided` audit event to match that stored decision exactly, and the decision provenance cannot be edited afterward.
+
 It adds immutable approval evidence:
 
 - `expired_at`;
@@ -173,7 +175,7 @@ Memory-mode runtime bootstrap also stores a real credential record so approval b
 
 ## Recovery-critical trust state
 
-Database backup manifests and restore verification require migration `014_approval_expiry`. The critical-state manifest includes approver identities, credential bindings, groups, memberships, assignments, assignment eligibility, approval deadline evidence, immutable audit evidence, and API-credential lifecycle state alongside mandates, approvals, decisions, receipts, idempotency, signing keys, and outbox state.
+Database backup manifests and restore verification require migration `015_approval_decision_evidence`. The critical-state manifest includes approver identities, credential bindings, groups, memberships, assignments, assignment eligibility, immutable approval decision comment/evidence, approval deadline evidence, immutable audit evidence, and API-credential lifecycle state alongside mandates, approvals, decisions, receipts, idempotency, signing keys, and outbox state.
 
 Migration 013 remains reconstructable index state, but migration 014 changes durable approval rows and transition semantics, so a pre-014 backup is not accepted as current recovery proof for a post-4C runtime.
 
