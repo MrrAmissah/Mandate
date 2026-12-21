@@ -121,6 +121,22 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
       return { approval, assignment };
     }
 
+    const oversizedComment = await createAssignedApproval('Reject oversized direct SQL decision comment');
+    await assert.rejects(
+      pool.query(
+        `UPDATE mandate.approvals
+            SET status='APPROVED',
+                decided_at=$3,
+                decided_by=$4,
+                decided_by_approver_id=$4,
+                decision_reason=$5
+          WHERE tenant_id=$1 AND environment='test' AND id=$2`,
+        [tenantId, oversizedComment.approval.id, later(1).toISOString(), approver.id, 'x'.repeat(2001)]
+      ),
+      /approval decision comment is invalid/
+    );
+    assert.equal((await store.get('approvals', ownership, oversizedComment.approval.id)).status, 'PENDING');
+
     const primary = await createAssignedApproval('Approve with reviewed evidence');
     const decisionNow = later(1);
     const expectedEvidence = [{
