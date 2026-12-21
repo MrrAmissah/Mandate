@@ -72,8 +72,8 @@ function normalizeDecisionEvidence(value) {
     if (urls.has(reference.url)) throw new DomainError('INVALID_REQUEST', 'evidence URLs must be unique.');
     urls.add(reference.url);
   }
-  if (Buffer.byteLength(JSON.stringify(references), 'utf8') > 16384) {
-    throw new DomainError('INVALID_REQUEST', 'evidence metadata must not exceed 16 KiB.');
+  if (Buffer.byteLength(JSON.stringify(references), 'utf8') > 15 * 1024) {
+    throw new DomainError('INVALID_REQUEST', 'evidence metadata must not exceed 15 KiB.');
   }
   return Object.freeze(references);
 }
