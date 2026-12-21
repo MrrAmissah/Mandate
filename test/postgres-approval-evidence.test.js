@@ -137,6 +137,60 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
     );
     assert.equal((await store.get('approvals', ownership, oversizedComment.approval.id)).status, 'PENDING');
 
+    const compatibilityMismatch = await createAssignedApproval('Reject mismatched compatibility actor');
+    await assert.rejects(
+      pool.query(
+        `UPDATE mandate.approvals
+            SET status='APPROVED',
+                decided_at=$3,
+                decided_by='spoofed-compatibility-actor',
+                decided_by_approver_id=$4
+          WHERE tenant_id=$1 AND environment='test' AND id=$2`,
+        [tenantId, compatibilityMismatch.approval.id, later(1).toISOString(), approver.id]
+      ),
+      /approval decision compatibility actor must match authenticated approver identity/
+    );
+    assert.equal((await store.get('approvals', ownership, compatibilityMismatch.approval.id)).status, 'PENDING');
+
+    const timestampMismatch = await createAssignedApproval('Reject mismatched decision audit timestamp');
+    await assert.rejects(
+      store.transaction(async (transaction) => {
+        const current = await transaction.get('approvals', ownership, timestampMismatch.approval.id);
+        const decisionTime = later(2);
+        const result = await decideAssignedApproval({
+          view: transaction,
+          ownership,
+          approval: current,
+          input: { decision: 'APPROVED', reason: 'Timestamp must be exact.' },
+          authentication,
+          decide: decideApproval,
+          now: decisionTime
+        });
+        await recordSecurityEvent({
+          transaction,
+          ownership,
+          authentication,
+          actorType: 'APPROVER',
+          actorId: result.approver.id,
+          requestId: 'req_approval_evidence_timestamp_mismatch',
+          type: 'approval.decided',
+          objectType: 'approval',
+          objectId: result.approval.id,
+          data: {
+            decision: result.approval.status,
+            approverId: result.approver.id,
+            credentialId,
+            assignmentId: result.assignment.id,
+            decisionReason: result.approval.decisionReason,
+            evidence: result.approval.decisionEvidence
+          },
+          now: later(3)
+        });
+      }),
+      /approval decision requires authenticated credential evidence/
+    );
+    assert.equal((await store.get('approvals', ownership, timestampMismatch.approval.id)).status, 'PENDING');
+
     const primary = await createAssignedApproval('Approve with reviewed evidence');
     const decisionNow = later(1);
     const expectedEvidence = [{
