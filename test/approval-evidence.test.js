@@ -80,6 +80,7 @@ test('approval evidence rejects invalid types, hashes, duplicates and excessive 
   const cases = [
     [{ type: 'SECRET', url: 'https://example.com/a' }],
     [{ type: 'DOCUMENT', url: 'https://example.com/a', sha256: 'sha256:not-a-digest' }],
+    [{ type: 'DOCUMENT', url: 'https://example.com/a', token: 'must-not-be-accepted' }],
     [
       { type: 'DOCUMENT', url: 'https://example.com/a' },
       { type: 'TICKET', url: 'https://example.com/a' }
