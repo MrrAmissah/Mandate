@@ -64,6 +64,40 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
       now: baseNow
     }));
 
+    const malformedEvidence = await pool.query(
+      `SELECT mandate.validate_approval_decision_evidence($1::jsonb) AS valid_query,
+              mandate.validate_approval_decision_evidence($2::jsonb) AS valid_field`,
+      [
+        JSON.stringify([{ type: 'DOCUMENT', url: 'https://example.com/evidence?token=secret' }]),
+        JSON.stringify([{ type: 'DOCUMENT', url: 'https://example.com/evidence', secret: 'nope' }])
+      ]
+    );
+    assert.equal(malformedEvidence.rows[0].valid_query, false);
+    assert.equal(malformedEvidence.rows[0].valid_field, false);
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO mandate.approvals
+          (tenant_id, environment, id, mandate_id, agent_id, action, resource, summary, status,
+           requested_at, expires_at, decided_at, decided_by, decision_reason, decision_evidence,
+           decided_by_approver_id, version)
+         VALUES ($1,'test',$2,$3,$4,'repository.write','github:owner/repo','Bypass attempt','APPROVED',
+                 $5,$6,$7,$8,'direct SQL',$9::jsonb,$8,0)`,
+        [
+          tenantId,
+          unique('apr_direct_terminal'),
+          mandate.id,
+          mandate.agentId,
+          baseNow.toISOString(),
+          later(120).toISOString(),
+          later(1).toISOString(),
+          approver.id,
+          JSON.stringify([{ type: 'OTHER', url: 'https://example.com/direct' }])
+        ]
+      ),
+      /approval must be created as clean pending authority/
+    );
+
     async function createAssignedApproval(summary) {
       const approval = createApprovalRequest({
         mandateId: mandate.id,
