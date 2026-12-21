@@ -209,6 +209,9 @@ test('approval evidence migration freezes bounded decision evidence and ties it 
   assert.match(sql, /approval decision evidence is immutable/);
   assert.match(sql, /approval must be created as clean pending authority/);
   assert.match(sql, /BEFORE INSERT OR UPDATE ON mandate\.approvals/);
+  assert.match(sql, /ELSIF OLD\.decided_at IS NULL AND NEW\.decided_at IS NOT NULL/);
+  assert.match(sql, /current_approval\.decided_by IS DISTINCT FROM current_approval\.decided_by_approver_id/);
+  assert.match(sql, /event\.created_at = current_approval\.decided_at/);
   assert.match(sql, /event\.data ->> 'decision' = NEW\.status/);
   assert.match(sql, /event\.data -> 'evidence' = current_approval\.decision_evidence/);
   assert.match(sql, /event\.data ->> 'decisionReason'/);
