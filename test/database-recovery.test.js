@@ -136,7 +136,8 @@ test('backup uses one exported snapshot and keeps the destination reserved until
       if (sql.includes('FROM mandate.schema_migrations')) {
         return {
           rows: [
-            { version: '014_approval_expiry' },
+            { version: '015_approval_decision_evidence' },
+            { version: '015_approval_decision_evidence' },
             { version: '013_approval_inbox_indexes' },
             { version: '012_approval_decision_credential_evidence' },
             { version: '011_approval_assignments' }
@@ -177,7 +178,7 @@ test('backup uses one exported snapshot and keeps the destination reserved until
     );
     assert.equal(toolArgs.options.databaseSsl, true);
     const manifest = JSON.parse(await readFile(result.manifestPath, 'utf8'));
-    assert.equal(manifest.requiredMigration, '014_approval_expiry');
+    assert.equal(manifest.requiredMigration, '015_approval_decision_evidence');
     assert.equal(manifest.counts.idempotency_records, '0');
     assert.equal(manifest.counts.outbox_dead_letter_replays, '0');
     assert.equal(manifest.counts.approver_identities, '0');
@@ -198,7 +199,8 @@ test('restore verification requires exact migration and critical-table counts', 
     '011_approval_assignments',
     '012_approval_decision_credential_evidence',
     '013_approval_inbox_indexes',
-    '014_approval_expiry'
+    '014_approval_expiry',
+    '015_approval_decision_evidence'
   ];
   const counts = Object.fromEntries(databaseRecovery.criticalTables.map((table, index) => [table, String(index + 1)]));
   assert.doesNotThrow(() => assertSnapshotMatchesManifest({ migrations, counts }, { migrations, counts }));
@@ -223,5 +225,5 @@ test('approval authority, assignment, and expiry evidence require the current re
   ]) {
     assert.ok(databaseRecovery.criticalTables.includes(table));
   }
-  assert.equal(databaseRecovery.requiredMigration, '014_approval_expiry');
+  assert.equal(databaseRecovery.requiredMigration, '015_approval_decision_evidence');
 });
