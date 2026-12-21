@@ -20,6 +20,10 @@ function optionalDecisionReason(value) {
 
 function normalizeEvidenceReference(value, index) {
   assertObject(value, `evidence[${index}]`);
+  const allowedKeys = new Set(['type', 'url', 'label', 'sha256']);
+  if (Object.keys(value).some((key) => !allowedKeys.has(key))) {
+    throw new DomainError('INVALID_REQUEST', 'evidence references contain an unsupported field.');
+  }
   const type = requiredString(value.type, `evidence[${index}].type`).toUpperCase();
   if (!DECISION_EVIDENCE_TYPES.has(type)) {
     throw new DomainError('INVALID_REQUEST', 'evidence.type must be DOCUMENT, TICKET, CHANGE, POLICY, or OTHER.');
