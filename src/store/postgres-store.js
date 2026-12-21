@@ -289,33 +289,50 @@ class PostgresView {
             entity.revokedAt, entity.revocationReason]
         );
         break;
-      case 'approvals':
-        await this.queryable.query(
-          `INSERT INTO mandate.approvals
-            (tenant_id, environment, id, mandate_id, agent_id, action, resource, summary, status,
-             requested_at, expires_at, decided_at, decided_by, decision_reason, decision_evidence, decided_by_approver_id,
-             expired_at, expiration_reason, expiration_request_id,
-             consumed_at, consumed_by_decision_id, version)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,0)
-           ON CONFLICT (tenant_id, environment, id) DO UPDATE SET
-             status = EXCLUDED.status, decided_at = EXCLUDED.decided_at,
-             decided_by = EXCLUDED.decided_by, decision_reason = EXCLUDED.decision_reason,
-             decision_evidence = EXCLUDED.decision_evidence,
-             decided_by_approver_id = EXCLUDED.decided_by_approver_id,
-             expired_at = EXCLUDED.expired_at,
-             expiration_reason = EXCLUDED.expiration_reason,
-             expiration_request_id = EXCLUDED.expiration_request_id,
-             consumed_at = EXCLUDED.consumed_at,
-             consumed_by_decision_id = EXCLUDED.consumed_by_decision_id,
-             version = mandate.approvals.version + 1`,
-          [scope.tenantId, scope.environment, entity.id, entity.mandateId, entity.agentId,
-            entity.action, entity.resource, entity.summary, entity.status, entity.requestedAt,
-            entity.expiresAt, entity.decidedAt, entity.decidedBy, entity.decisionReason,
+      case 'approvals': {
+        const update = await this.queryable.query(
+          `UPDATE mandate.approvals
+              SET status = $4,
+                  decided_at = $5,
+                  decided_by = $6,
+                  decision_reason = $7,
+                  decision_evidence = $8,
+                  decided_by_approver_id = $9,
+                  expired_at = $10,
+                  expiration_reason = $11,
+                  expiration_request_id = $12,
+                  consumed_at = $13,
+                  consumed_by_decision_id = $14,
+                  version = mandate.approvals.version + 1
+            WHERE tenant_id = $1 AND environment = $2 AND id = $3`,
+          [
+            scope.tenantId, scope.environment, entity.id, entity.status,
+            entity.decidedAt, entity.decidedBy, entity.decisionReason,
             json(entity.decisionEvidence ?? []), entity.decidedByApproverId ?? null,
             entity.expiredAt ?? null, entity.expirationReason ?? null, entity.expirationRequestId ?? null,
-            entity.consumedAt, entity.consumedByDecisionId]
+            entity.consumedAt, entity.consumedByDecisionId
+          ]
         );
+        if (update.rowCount === 0) {
+          await this.queryable.query(
+            `INSERT INTO mandate.approvals
+              (tenant_id, environment, id, mandate_id, agent_id, action, resource, summary, status,
+               requested_at, expires_at, decided_at, decided_by, decision_reason, decision_evidence,
+               decided_by_approver_id, expired_at, expiration_reason, expiration_request_id,
+               consumed_at, consumed_by_decision_id, version)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,0)`,
+            [
+              scope.tenantId, scope.environment, entity.id, entity.mandateId, entity.agentId,
+              entity.action, entity.resource, entity.summary, entity.status, entity.requestedAt,
+              entity.expiresAt, entity.decidedAt, entity.decidedBy, entity.decisionReason,
+              json(entity.decisionEvidence ?? []), entity.decidedByApproverId ?? null,
+              entity.expiredAt ?? null, entity.expirationReason ?? null, entity.expirationRequestId ?? null,
+              entity.consumedAt, entity.consumedByDecisionId
+            ]
+          );
+        }
         break;
+      }
       case 'decisions':
         await this.queryable.query(
           `INSERT INTO mandate.authorization_decisions
