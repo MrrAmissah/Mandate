@@ -20,19 +20,23 @@ DECLARE
   authority text;
 BEGIN
   IF NEW.decision_evidence IS NULL
-     OR jsonb_typeof(NEW.decision_evidence) <> 'array'
-     OR jsonb_array_length(NEW.decision_evidence) > 8
+     OR jsonb_typeof(NEW.decision_evidence) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'approval decision evidence is invalid';
+  END IF;
+  IF jsonb_array_length(NEW.decision_evidence) > 8
      OR octet_length(NEW.decision_evidence::text) > 16384 THEN
     RAISE EXCEPTION 'approval decision evidence is invalid';
   END IF;
 
   FOR item IN SELECT element FROM jsonb_array_elements(NEW.decision_evidence) AS elements(element)
   LOOP
-    IF jsonb_typeof(item) <> 'object'
-       OR (item - ARRAY['type','url','label','sha256']::text[]) <> '{}'::jsonb
-       OR jsonb_typeof(item -> 'type') <> 'string'
-       OR jsonb_typeof(item -> 'url') <> 'string'
-       OR item ->> 'type' NOT IN ('DOCUMENT','TICKET','CHANGE','POLICY','OTHER') THEN
+    IF jsonb_typeof(item) IS DISTINCT FROM 'object' THEN
+      RAISE EXCEPTION 'approval decision evidence is invalid';
+    END IF;
+    IF (item - ARRAY['type','url','label','sha256']::text[]) <> '{}'::jsonb
+       OR jsonb_typeof(item -> 'type') IS DISTINCT FROM 'string'
+       OR jsonb_typeof(item -> 'url') IS DISTINCT FROM 'string'
+       OR COALESCE(item ->> 'type', '') NOT IN ('DOCUMENT','TICKET','CHANGE','POLICY','OTHER') THEN
       RAISE EXCEPTION 'approval decision evidence is invalid';
     END IF;
 
@@ -52,7 +56,7 @@ BEGIN
     seen_urls := array_append(seen_urls, evidence_url);
 
     IF item ? 'label' AND item -> 'label' <> 'null'::jsonb THEN
-      IF jsonb_typeof(item -> 'label') <> 'string' THEN
+      IF jsonb_typeof(item -> 'label') IS DISTINCT FROM 'string' THEN
         RAISE EXCEPTION 'approval decision evidence is invalid';
       END IF;
       label_value := item ->> 'label';
@@ -62,7 +66,7 @@ BEGIN
     END IF;
 
     IF item ? 'sha256' AND item -> 'sha256' <> 'null'::jsonb THEN
-      IF jsonb_typeof(item -> 'sha256') <> 'string' THEN
+      IF jsonb_typeof(item -> 'sha256') IS DISTINCT FROM 'string' THEN
         RAISE EXCEPTION 'approval decision evidence is invalid';
       END IF;
       digest_value := item ->> 'sha256';
