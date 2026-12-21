@@ -202,7 +202,7 @@ test('approval evidence migration freezes bounded decision evidence and ties it 
   assert.match(sql, /^BEGIN;/);
   assert.match(sql, /COMMIT;\s*$/);
   assert.match(sql, /ADD COLUMN decision_evidence jsonb NOT NULL DEFAULT '\[\]'::jsonb/);
-  assert.match(sql, /validate_approval_decision_evidence/);
+  assert.doesNotMatch(sql, /CREATE OR REPLACE FUNCTION mandate\.validate_approval_decision_evidence/);
   assert.match(sql, /jsonb_array_length\(value\) > 8/);
   assert.match(sql, /octet_length\(value::text\) > 16384/);
   assert.match(sql, /evidence_url !~ '\^https:\/\/'/);
@@ -281,7 +281,7 @@ test('development down migrations remove only their owned objects', async () => 
   assert.doesNotMatch(approvalEvidence, /DROP TABLE|DROP SCHEMA/);
   const decisionEvidence = await readFile(approvalDecisionEvidenceDownPath, 'utf8');
   assert.match(decisionEvidence, /DROP COLUMN IF EXISTS decision_evidence/);
-  assert.match(decisionEvidence, /DROP FUNCTION IF EXISTS mandate\.validate_approval_decision_evidence\(jsonb\)/);
+  assert.doesNotMatch(decisionEvidence, /DROP FUNCTION IF EXISTS mandate\.validate_approval_decision_evidence/);
   assert.match(decisionEvidence, /DELETE FROM mandate\.schema_migrations/);
   assert.match(decisionEvidence, /015_approval_decision_evidence/);
   assert.doesNotMatch(decisionEvidence, /DROP TABLE|DROP SCHEMA/);
