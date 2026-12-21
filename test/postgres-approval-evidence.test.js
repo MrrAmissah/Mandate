@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   createApprovalAssignment,
   createApproverIdentity,
@@ -10,6 +11,7 @@ import { recordSecurityEvent } from '../src/application/security-events.js';
 import { createApiCredentialRecord } from '../src/auth/api-credentials.js';
 import { createApprovalRequest, decideApproval } from '../src/domain/approvals.js';
 import { createMandate } from '../src/domain/mandates.js';
+import { applyMigrations } from '../src/store/postgres-migrations.js';
 import { createPostgresPool, PostgresStore } from '../src/store/postgres-store.js';
 
 const connectionString = process.env.DATABASE_URL;
@@ -243,5 +245,89 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
     assert.deepEqual(afterMismatch.decisionEvidence, []);
   } finally {
     await store.close();
+  }
+});
+
+
+function databaseUrlFor(databaseName) {
+  const url = new URL(connectionString);
+  url.pathname = `/${databaseName}`;
+  return url.toString();
+}
+
+integration('approval evidence migration downgrades and reapplies in a disposable PostgreSQL database', async (t) => {
+  const databaseName = `mandate_evidence_migration_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
+  const adminPool = await createPostgresPool({ connectionString: databaseUrlFor('postgres'), max: 1 });
+  let pool;
+  try {
+    const authority = await adminPool.query(
+      'SELECT rolsuper OR rolcreatedb AS can_create_database FROM pg_roles WHERE rolname = current_user'
+    );
+    if (!authority.rows[0]?.can_create_database) {
+      t.skip('PostgreSQL migration downgrade proof requires a disposable-database-capable test role.');
+      return;
+    }
+    await adminPool.query(`CREATE DATABASE "${databaseName}" TEMPLATE template0`);
+    pool = await createPostgresPool({ connectionString: databaseUrlFor(databaseName), max: 2 });
+    await applyMigrations(pool, { logger: { log() {} } });
+
+    const before = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema='mandate' AND table_name='approvals' AND column_name='decision_evidence'`
+    );
+    assert.equal(before.rowCount, 1);
+
+    const downSql = await readFile(
+      new URL('../migrations/015_approval_decision_evidence.down.sql', import.meta.url),
+      'utf8'
+    );
+    await pool.query(downSql);
+
+    const afterDown = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema='mandate' AND table_name='approvals' AND column_name='decision_evidence'`
+    );
+    assert.equal(afterDown.rowCount, 0);
+    const registryAfterDown = await pool.query(
+      `SELECT 1 FROM mandate.schema_migrations WHERE version='015_approval_decision_evidence'`
+    );
+    assert.equal(registryAfterDown.rowCount, 0);
+    const triggerEventsAfterDown = await pool.query(
+      `SELECT event_manipulation
+         FROM information_schema.triggers
+        WHERE event_object_schema='mandate'
+          AND event_object_table='approvals'
+          AND trigger_name='approvals_evidence_immutability_guard'
+        ORDER BY event_manipulation`
+    );
+    assert.deepEqual(triggerEventsAfterDown.rows.map((row) => row.event_manipulation), ['UPDATE']);
+
+    const reapplied = await applyMigrations(pool, { logger: { log() {} } });
+    assert.deepEqual(reapplied.applied, ['015_approval_decision_evidence']);
+    const afterReapply = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema='mandate' AND table_name='approvals' AND column_name='decision_evidence'`
+    );
+    assert.equal(afterReapply.rowCount, 1);
+    const triggerEventsAfterReapply = await pool.query(
+      `SELECT event_manipulation
+         FROM information_schema.triggers
+        WHERE event_object_schema='mandate'
+          AND event_object_table='approvals'
+          AND trigger_name='approvals_evidence_immutability_guard'
+        ORDER BY event_manipulation`
+    );
+    assert.deepEqual(
+      triggerEventsAfterReapply.rows.map((row) => row.event_manipulation),
+      ['INSERT', 'UPDATE']
+    );
+  } finally {
+    await pool?.end?.();
+    await adminPool.query(
+      'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND pid <> pg_backend_pid()',
+      [databaseName]
+    ).catch(() => {});
+    await adminPool.query(`DROP DATABASE IF EXISTS "${databaseName}"`).catch(() => {});
+    await adminPool.end();
   }
 });
