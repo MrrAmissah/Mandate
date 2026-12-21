@@ -108,10 +108,11 @@ BEGIN
       RAISE EXCEPTION 'approval decision fields require a decision timestamp';
     END IF;
   ELSE
-    IF NEW.decided_by IS NULL
-       OR NEW.decided_by_approver_id IS NULL
-       OR NEW.status NOT IN ('APPROVED', 'REJECTED', 'CONSUMED', 'EXPIRED') THEN
-      RAISE EXCEPTION 'approval decision provenance is incomplete';
+    IF NEW.decided_by IS NULL OR NEW.decided_by_approver_id IS NULL THEN
+      RAISE EXCEPTION 'approval decision requires authenticated approver identity';
+    END IF;
+    IF NEW.status NOT IN ('APPROVED', 'REJECTED', 'CONSUMED', 'EXPIRED') THEN
+      RAISE EXCEPTION 'approval decision status is inconsistent with decision timestamp';
     END IF;
   END IF;
 
@@ -238,6 +239,9 @@ BEGIN
       IF current_approval.decided_at IS NULL OR current_approval.decided_by_approver_id IS NULL THEN
         RAISE EXCEPTION 'approval decision requires authenticated approver identity';
       END IF;
+      IF current_approval.decided_by IS DISTINCT FROM current_approval.decided_by_approver_id THEN
+        RAISE EXCEPTION 'approval decision compatibility actor must match authenticated approver identity';
+      END IF;
 
       SELECT assignment.id INTO matched_assignment_id
         FROM mandate.approval_assignments assignment
@@ -279,6 +283,7 @@ BEGIN
            AND event.object_type = 'approval'
            AND event.object_id = NEW.id
            AND event.actor_type = 'APPROVER'
+           AND event.created_at = current_approval.decided_at
            AND event.actor_id = current_approval.decided_by_approver_id
            AND event.data ->> 'decision' = NEW.status
            AND event.data ->> 'approverId' = current_approval.decided_by_approver_id
