@@ -12,7 +12,7 @@ http://localhost:8787/v1
 
 The major version is encoded in the path. Compatible additions may ship within v1. Breaking field removals, semantic changes, or state-machine changes require an explicit contract review and version change.
 
-The current OpenAPI contract revision is v0.10.0. That document revision is not the same thing as the `/v1` HTTP major version.
+The current OpenAPI contract revision is v0.11.0. That document revision is not the same thing as the `/v1` HTTP major version.
 
 ## 2. Content type
 
