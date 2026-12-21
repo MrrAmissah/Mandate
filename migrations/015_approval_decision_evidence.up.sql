@@ -100,19 +100,19 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF NEW.decided_at IS NULL THEN
+  IF OLD.decided_at IS NULL AND NEW.decided_at IS NULL THEN
     IF NEW.decided_by IS NOT NULL
        OR NEW.decided_by_approver_id IS NOT NULL
        OR NEW.decision_reason IS NOT NULL
        OR NEW.decision_evidence <> '[]'::jsonb THEN
       RAISE EXCEPTION 'approval decision fields require a decision timestamp';
     END IF;
-  ELSE
+  ELSIF OLD.decided_at IS NULL AND NEW.decided_at IS NOT NULL THEN
     IF NEW.decided_by IS NULL OR NEW.decided_by_approver_id IS NULL THEN
       RAISE EXCEPTION 'approval decision requires authenticated approver identity';
     END IF;
-    IF NEW.status NOT IN ('APPROVED', 'REJECTED', 'CONSUMED', 'EXPIRED') THEN
-      RAISE EXCEPTION 'approval decision status is inconsistent with decision timestamp';
+    IF NEW.status NOT IN ('APPROVED', 'REJECTED') THEN
+      RAISE EXCEPTION 'approval decision status is inconsistent with first decision timestamp';
     END IF;
   END IF;
 
