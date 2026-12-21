@@ -44,6 +44,9 @@ function normalizeEvidenceReference(value, index) {
       'evidence.url must use HTTPS and must not contain credentials, a query string, or a fragment.'
     );
   }
+  if (unicodeLength(parsed.href) > 2048) {
+    throw new DomainError('INVALID_REQUEST', 'normalized evidence.url must not exceed 2048 characters.');
+  }
   const label = value.label === undefined || value.label === null
     ? null
     : requiredString(value.label, `evidence[${index}].label`);
@@ -68,6 +71,9 @@ function normalizeDecisionEvidence(value) {
   for (const reference of references) {
     if (urls.has(reference.url)) throw new DomainError('INVALID_REQUEST', 'evidence URLs must be unique.');
     urls.add(reference.url);
+  }
+  if (Buffer.byteLength(JSON.stringify(references), 'utf8') > 16384) {
+    throw new DomainError('INVALID_REQUEST', 'evidence metadata must not exceed 16 KiB.');
   }
   return Object.freeze(references);
 }
