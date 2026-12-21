@@ -8,9 +8,9 @@ async function contract() {
   return readFile(contractUrl, 'utf8');
 }
 
-test('stable OpenAPI publishes the current execution, approval-assignment, inbox, and expiry contract', async () => {
+test('stable OpenAPI publishes the current execution, approval-assignment, inbox, expiry, and evidence contract', async () => {
   const yaml = await contract();
-  assert.match(yaml, /version: 0\.10\.0/);
+  assert.match(yaml, /version: 0\\.11\\.0/);
   for (const route of [
     '/v1/mandates:',
     '/v1/approver-identities:',
@@ -58,7 +58,7 @@ test('OpenAPI documents pagination, separated approval scopes, and tenant-safe a
 
 test('approval contract requires assignment and forbids caller-supplied decision identity', async () => {
   const yaml = await contract();
-  const createRequest = yaml.match(/    CreateApprovalRequest:([\s\S]*?)\n    Approval:/)?.[1];
+  const createRequest = yaml.match(/    CreateApprovalRequest:([\s\S]*?)\n    ApprovalDecisionEvidenceReference:/)?.[1];
   assert.ok(createRequest, 'missing CreateApprovalRequest schema');
   assert.match(createRequest, /required: \[mandateId, agentId, action, resource, summary, assignment\]/);
   assert.match(createRequest, /assignment: \{ \$ref: '#\/components\/schemas\/ApprovalAssignmentSelector' \}/);
@@ -70,6 +70,13 @@ test('approval contract requires assignment and forbids caller-supplied decision
   assert.doesNotMatch(decideOperation, /decidedBy:/);
   assert.match(yaml, /decidedByApproverId:/);
   assert.match(yaml, /Group assignments snapshot/);
+  assert.match(decideOperation, /evidence:/);
+  assert.match(decideOperation, /maxItems: 8/);
+  assert.match(decideOperation, /ApprovalDecisionEvidenceReference/);
+  assert.match(yaml, /type: \{ type: string, enum: \[DOCUMENT, TICKET, CHANGE, POLICY, OTHER\] \}/);
+  assert.match(yaml, /pattern: '\^https:\/\/'/);
+  assert.match(yaml, /decisionEvidence:/);
+  assert.match(yaml, /Immutable external evidence references captured with the decision/);
 });
 
 test('approval expiry contract exposes durable evidence and database-time deadline semantics', async () => {
