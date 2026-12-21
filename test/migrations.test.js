@@ -203,8 +203,8 @@ test('approval evidence migration freezes bounded decision evidence and ties it 
   assert.match(sql, /COMMIT;\s*$/);
   assert.match(sql, /ADD COLUMN decision_evidence jsonb NOT NULL DEFAULT '\[\]'::jsonb/);
   assert.doesNotMatch(sql, /CREATE OR REPLACE FUNCTION mandate\.validate_approval_decision_evidence/);
-  assert.match(sql, /jsonb_array_length\(value\) > 8/);
-  assert.match(sql, /octet_length\(value::text\) > 16384/);
+  assert.match(sql, /jsonb_array_length\(NEW\.decision_evidence\) > 8/);
+  assert.match(sql, /octet_length\(NEW\.decision_evidence::text\) > 16384/);
   assert.match(sql, /evidence_url !~ '\^https:\/\/'/);
   assert.match(sql, /approval decision evidence is immutable/);
   assert.match(sql, /approval must be created as clean pending authority/);
