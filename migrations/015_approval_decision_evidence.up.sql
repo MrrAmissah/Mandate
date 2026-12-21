@@ -41,6 +41,7 @@ BEGIN
     IF char_length(evidence_url) < 9
        OR char_length(evidence_url) > 2048
        OR evidence_url !~ '^https://'
+       OR evidence_url ~ '[[:space:][:cntrl:]]'
        OR position('?' in evidence_url) > 0
        OR position('#' in evidence_url) > 0 THEN
       RETURN false;
