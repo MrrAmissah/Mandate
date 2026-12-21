@@ -21,7 +21,7 @@ Each reference contains:
 | `label` | optional human-safe label, maximum 200 Unicode characters |
 | `sha256` | optional `sha256:<64 lowercase hex>` digest |
 
-The collection is limited to eight references and PostgreSQL also caps its serialized JSON representation at 16 KiB.
+The API limits the normalized collection to eight references and 15 KiB of compact metadata. PostgreSQL independently retains a 16 KiB serialized `jsonb` ceiling so canonical database formatting cannot turn a boundary-valid API request into an oversized stored value.
 
 URLs must not contain:
 
