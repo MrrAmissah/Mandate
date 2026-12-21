@@ -117,7 +117,7 @@ test('approval evidence rejects aggregate metadata above the database size cap',
       decidedBy: 'apv_reviewer',
       evidence
     }, new Date('2026-12-21T09:10:00.000Z')),
-    (error) => error?.code === 'INVALID_REQUEST' && /16 KiB/.test(error.message)
+    (error) => error?.code === 'INVALID_REQUEST' && /15 KiB/.test(error.message)
   );
 });
 
