@@ -60,7 +60,9 @@ BEGIN
         RAISE EXCEPTION 'approval decision evidence is invalid';
       END IF;
       label_value := item ->> 'label';
-      IF char_length(btrim(label_value)) < 1 OR char_length(label_value) > 200 THEN
+      IF char_length(btrim(label_value)) < 1
+         OR char_length(label_value) > 200
+         OR label_value IS DISTINCT FROM btrim(label_value) THEN
         RAISE EXCEPTION 'approval decision evidence is invalid';
       END IF;
     END IF;
@@ -226,6 +228,7 @@ BEGIN
       IF current_approval.decision_reason IS NOT NULL AND (
            char_length(btrim(current_approval.decision_reason)) < 1
            OR char_length(current_approval.decision_reason) > 2000
+           OR current_approval.decision_reason IS DISTINCT FROM btrim(current_approval.decision_reason)
          ) THEN
         RAISE EXCEPTION 'approval decision comment is invalid';
       END IF;
