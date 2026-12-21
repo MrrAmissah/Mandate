@@ -365,6 +365,7 @@ export function createApprovalOperationsHandler(runtime, fallback) {
           execute: async (transaction) => {
             const approval = await transaction.get('approvals', ownership, params.id);
             if (!approval) throw new DomainError('APPROVAL_NOT_FOUND', 'The approval request does not exist.', 404);
+            const decisionNow = new Date();
             const decided = await decideAssignedApproval({
               view: transaction,
               ownership,
@@ -372,7 +373,7 @@ export function createApprovalOperationsHandler(runtime, fallback) {
               input: body,
               authentication,
               decide: decideApproval,
-              now: new Date()
+              now: decisionNow
             });
             await recordSecurityEvent({
               transaction,
@@ -391,7 +392,8 @@ export function createApprovalOperationsHandler(runtime, fallback) {
                 assignmentId: decided.assignment.id,
                 decisionReason: decided.approval.decisionReason,
                 evidence: decided.approval.decisionEvidence
-              }
+              },
+              now: decisionNow
             });
             return decided.approval;
           }
