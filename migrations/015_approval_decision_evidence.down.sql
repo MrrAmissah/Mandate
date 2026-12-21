@@ -28,7 +28,12 @@ BEGIN
 
   RETURN NEW;
 END;
-$$;
+$;
+
+DROP TRIGGER IF EXISTS approvals_evidence_immutability_guard ON mandate.approvals;
+CREATE TRIGGER approvals_evidence_immutability_guard
+BEFORE UPDATE ON mandate.approvals
+FOR EACH ROW EXECUTE FUNCTION mandate.guard_approval_evidence_immutability();
 
 CREATE OR REPLACE FUNCTION mandate.validate_approval_operational_transition()
 RETURNS trigger
