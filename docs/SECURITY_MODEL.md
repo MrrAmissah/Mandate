@@ -16,7 +16,13 @@ Controls: exact agent binding, canonical resources, explicit action allowlists, 
 
 A caller submits an arbitrary human identifier or uses a valid API credential that was never authorized to decide the approval.
 
-Controls: durable approver identities, explicit credential-to-approver bindings, a dedicated `approvals:decide` scope, active assignment ownership, immutable assignment-time eligibility snapshots, server-derived decision attribution, immutable `approval.decided` audit evidence, and PostgreSQL commit-time verification of the exact active credential binding. Caller-supplied `decidedBy` is not accepted by the v0.10.0 approval decision contract.
+Controls: durable approver identities, explicit credential-to-approver bindings, a dedicated `approvals:decide` scope, active assignment ownership, immutable assignment-time eligibility snapshots, server-derived decision attribution, immutable `approval.decided` audit evidence, and PostgreSQL commit-time verification of the exact active credential binding. Caller-supplied `decidedBy` is not accepted by the v0.11.0 approval decision contract.
+
+### Approval evidence substitution or secret smuggling
+
+A caller attempts to attach a different evidence set than the one recorded in audit history, mutate evidence after approval, create an already-approved row directly, or persist a token-bearing/presigned URL as long-lived approval metadata.
+
+Controls: migration `015_approval_decision_evidence` makes decision comment and evidence references canonical approval state. New approvals must be inserted as clean `PENDING` rows. Evidence is limited to eight small typed HTTPS references; userinfo, query strings and fragments are rejected, and Mandate never dereferences the URL. The deferred decision guard requires the immutable `approval.decided` audit event to match decision status, approver, assignment, comment and evidence exactly. Once `decided_at` exists, decision provenance is immutable. Optional SHA-256 metadata may bind a decision to externally retained content without storing that content in Mandate.
 
 ### Approval-inbox privilege confusion
 
@@ -138,6 +144,8 @@ Migration `011_approval_assignments` establishes the durable identity, binding, 
 
 Migration `014_approval_expiry` extends the same final-arbiter model to deadlines. It adds immutable expiry evidence, an `EXPIRED` assignment terminal state, a bounded expiring-state index, and a deferred transition guard. Overdue `PENDING` or `APPROVED` approvals can converge only to `EXPIRED`; a post-deadline decision, cancellation, reassignment/new assignment, or consumption is rejected even if an application process supplies an earlier local timestamp.
 
+Migration `015_approval_decision_evidence` extends that final arbiter to the decision explanation itself. The approval row stores a bounded external evidence-reference array. The canonical write includes the authoritative approver ID in the same row transition as the decision, and commit succeeds only when immutable audit evidence carries the exact same decision, reason and evidence collection. Direct insertion of terminal approvals and post-decision rewriting of comment/evidence are rejected at the database boundary.
+
 ## 5. Approval inbox security model
 
 The v0.10 inbox is intentionally not stored as another authority table. It is derived from the durable authority graph so there is no secondary inbox ACL to drift from assignment truth.
@@ -150,7 +158,7 @@ A list or item is visible only when:
 4. that assignment is the current active assignment for the approval; and
 5. the approval itself is durably `PENDING`.
 
-The PostgreSQL list performs a bounded `limit + 1` keyset query ordered by `(requested_at, id)`. Migration `013_approval_inbox_indexes` adds an approver-first eligibility index and a pending-approval ordering index. API readiness now requires migration 014, which implies 013 is already present and also ensures the API does not advertise current approval behavior without deadline enforcement.
+The PostgreSQL list performs a bounded `limit + 1` keyset query ordered by `(requested_at, id)`. Migration `013_approval_inbox_indexes` adds an approver-first eligibility index and a pending-approval ordering index. API readiness now requires migration 015, which implies the inbox indexes, database-time deadline enforcement, and immutable decision-evidence model are all present before the API advertises the current approval contract.
 
 `ACTIONABLE` is a convenience projection, not a new approval state. PostgreSQL time determines whether a pending request is overdue. An overdue request can appear under `state=PENDING` for inspection until the approval-expiry worker materializes `EXPIRED`, but it is returned with `actionable=false`. That response grants no authority: write paths independently enforce the database deadline. An already `APPROVED` approval is not an inbox item, but if it reaches its deadline before consumption, the same worker materializes it as `EXPIRED` and authorization cannot consume it after the deadline.
 
@@ -174,7 +182,7 @@ Concurrent workers may observe the same backlog, but only one can commit the tra
 
 Mandate-API stores policy-relevant metadata and hashes by default. It should not store full prompts, email bodies, repository files, or tool outputs unless a tenant deliberately uses a future encrypted evidence feature.
 
-Inbox responses expose only the approval fields required to understand the requested action plus the current assignment source and current approver identity. They do not expose unrelated tenant approvals, credential secrets, group membership history, or immutable audit bodies. Approval expiry stores only deadline-state evidence and identifiers, not arbitrary operator/provider payloads.
+Inbox responses expose only the approval fields required to understand the requested action plus the current assignment source and current approver identity. They do not expose unrelated tenant approvals, credential secrets, group membership history, or immutable audit bodies. Approval expiry stores only deadline-state evidence and identifiers, not arbitrary operator/provider payloads. Approval decisions likewise store only a bounded comment and external evidence-reference metadata; query-bearing/signed URLs, credentials, fetched bodies and attachment content are outside the model.
 
 ## 8. Cryptography
 
@@ -209,6 +217,9 @@ Before public preview, automated tests must cover:
 - concurrent approval decisions with exactly one terminal winner;
 - PostgreSQL rejection of legacy free-text decision commits without authenticated approver evidence;
 - PostgreSQL rejection of apparently eligible decisions that omit exact credential-backed audit evidence;
+- PostgreSQL rejection when decision status, comment, or evidence does not exactly match immutable `approval.decided` audit provenance;
+- direct-SQL rejection of terminal approval creation, pre-populated decision provenance, and post-decision evidence mutation;
+- evidence URL, count, label, digest, duplicate-reference and secret-bearing-link validation;
 - immutable assignment eligibility and terminal authority history;
 - dedicated inbox scope enforcement separate from `approvals:read`;
 - inbox denial for unbound credentials and ineligible approvers;
