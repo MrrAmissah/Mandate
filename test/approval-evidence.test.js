@@ -102,6 +102,23 @@ test('approval evidence rejects invalid types, hashes, duplicates and excessive 
   }
 });
 
+test('approval evidence rejects aggregate metadata above the database size cap', () => {
+  const evidence = Array.from({ length: 8 }, (_, index) => ({
+    type: 'DOCUMENT',
+    url: `https://example.com/${index}/${'a'.repeat(1900)}`,
+    label: 'x'.repeat(200),
+    sha256: `sha256:${String(index).padStart(64, '0')}`
+  }));
+  assert.throws(
+    () => decideApproval(pendingApproval(), {
+      decision: 'APPROVED',
+      decidedBy: 'apv_reviewer',
+      evidence
+    }, new Date('2026-12-21T09:10:00.000Z')),
+    (error) => error?.code === 'INVALID_REQUEST' && /16 KiB/.test(error.message)
+  );
+});
+
 test('approval decision comments and evidence labels are Unicode character bounded', () => {
   assert.doesNotThrow(() => decideApproval(pendingApproval(), {
     decision: 'REJECTED',
