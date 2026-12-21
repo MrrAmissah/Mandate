@@ -20,6 +20,8 @@ const approvalEvidenceUpPath = new URL('../migrations/012_approval_decision_cred
 const approvalEvidenceDownPath = new URL('../migrations/012_approval_decision_credential_evidence.down.sql', import.meta.url);
 const approvalInboxUpPath = new URL('../migrations/013_approval_inbox_indexes.up.sql', import.meta.url);
 const approvalInboxDownPath = new URL('../migrations/013_approval_inbox_indexes.down.sql', import.meta.url);
+const approvalDecisionEvidenceUpPath = new URL('../migrations/015_approval_decision_evidence.up.sql', import.meta.url);
+const approvalDecisionEvidenceDownPath = new URL('../migrations/015_approval_decision_evidence.down.sql', import.meta.url);
 const runnerPath = new URL('../src/store/postgres-migrations.js', import.meta.url);
 
 async function baselineMigration() {
@@ -195,6 +197,27 @@ test('approval inbox migration adds only bounded current-authority read indexes 
   assert.doesNotMatch(sql, /CREATE TABLE|ALTER TABLE|UPDATE mandate\.|DELETE FROM mandate\.(?!schema_migrations)/);
 });
 
+test('approval evidence migration freezes bounded decision evidence and ties it to audit provenance', async () => {
+  const sql = await readFile(approvalDecisionEvidenceUpPath, 'utf8');
+  assert.match(sql, /^BEGIN;/);
+  assert.match(sql, /COMMIT;\s*$/);
+  assert.match(sql, /ADD COLUMN decision_evidence jsonb NOT NULL DEFAULT '\[\]'::jsonb/);
+  assert.doesNotMatch(sql, /CREATE OR REPLACE FUNCTION mandate\.validate_approval_decision_evidence/);
+  assert.match(sql, /jsonb_array_length\(NEW\.decision_evidence\) > 8/);
+  assert.match(sql, /octet_length\(NEW\.decision_evidence::text\) > 16384/);
+  assert.match(sql, /evidence_url !~ '\^https:\/\/'/);
+  assert.match(sql, /approval decision evidence is immutable/);
+  assert.match(sql, /approval must be created as clean pending authority/);
+  assert.match(sql, /BEFORE INSERT OR UPDATE ON mandate\.approvals/);
+  assert.match(sql, /ELSIF OLD\.decided_at IS NULL AND NEW\.decided_at IS NOT NULL/);
+  assert.match(sql, /current_approval\.decided_by IS DISTINCT FROM current_approval\.decided_by_approver_id/);
+  assert.match(sql, /event\.created_at = current_approval\.decided_at/);
+  assert.match(sql, /event\.data ->> 'decision' = NEW\.status/);
+  assert.match(sql, /event\.data -> 'evidence' = current_approval\.decision_evidence/);
+  assert.match(sql, /event\.data ->> 'decisionReason'/);
+  assert.match(sql, /015_approval_decision_evidence/);
+});
+
 test('migration runner applies all migrations in order under one advisory lock', async () => {
   const source = await readFile(runnerPath, 'utf8');
   const versions = [
@@ -204,7 +227,7 @@ test('migration runner applies all migrations in order under one advisory lock',
     '008_idempotency_retention', '009_outbox_worker_operations',
     '010_outbox_dead_letter_replays', '011_approval_assignments',
     '012_approval_decision_credential_evidence', '013_approval_inbox_indexes',
-    '014_approval_expiry'
+    '014_approval_expiry', '015_approval_decision_evidence'
   ];
   const positions = versions.map((version) => source.indexOf(`version: '${version}'`));
   assert.ok(positions.every((position) => position >= 0));
@@ -256,6 +279,12 @@ test('development down migrations remove only their owned objects', async () => 
   assert.match(approvalEvidence, /DELETE FROM mandate\.schema_migrations/);
   assert.match(approvalEvidence, /012_approval_decision_credential_evidence/);
   assert.doesNotMatch(approvalEvidence, /DROP TABLE|DROP SCHEMA/);
+  const decisionEvidence = await readFile(approvalDecisionEvidenceDownPath, 'utf8');
+  assert.match(decisionEvidence, /DROP COLUMN IF EXISTS decision_evidence/);
+  assert.doesNotMatch(decisionEvidence, /DROP FUNCTION IF EXISTS mandate\.validate_approval_decision_evidence/);
+  assert.match(decisionEvidence, /DELETE FROM mandate\.schema_migrations/);
+  assert.match(decisionEvidence, /015_approval_decision_evidence/);
+  assert.doesNotMatch(decisionEvidence, /DROP TABLE|DROP SCHEMA/);
   const approval = await readFile(approvalDownPath, 'utf8');
   assert.match(approval, /DROP TRIGGER IF EXISTS approvals_operational_transition_guard/);
   assert.match(approval, /DROP FUNCTION IF EXISTS mandate\.validate_approval_operational_transition/);

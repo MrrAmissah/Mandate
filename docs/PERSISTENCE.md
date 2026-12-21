@@ -67,6 +67,8 @@ This makes the database the final arbiter even if application code attempts eith
 
 Migration `014_approval_expiry` makes approval deadlines durable and database-authoritative rather than a UI/inbox observation.
 
+Migration `015_approval_decision_evidence` makes the decision explanation and external evidence-reference set part of canonical approval state. New approvals must enter as clean `PENDING` rows; a decision persists status, decision time, authenticated approver identity, optional comment, and bounded evidence references atomically. A deferred PostgreSQL guard requires the immutable `approval.decided` audit event to match that stored decision exactly, and the decision provenance cannot be edited afterward.
+
 It adds immutable approval evidence:
 
 - `expired_at`;
@@ -119,7 +121,7 @@ The list is ordered by `(approvals.requested_at, approvals.id)` and uses keyset 
 - `approval_assignment_eligibility_inbox_idx (tenant_id, environment, approver_id, assignment_id)` for current-authority lookup; and
 - `approvals_pending_inbox_order_idx (tenant_id, environment, requested_at, id) WHERE status = 'PENDING'` for bounded pending work ordering.
 
-Migration 013 changes no authority state; it is an operational read-path migration. API readiness now requires migration 014, which implies the inbox indexes are present and also ensures deadline enforcement exists before the API advertises current approval behavior.
+Migration 013 changes no authority state; it is an operational read-path migration. API readiness now requires migration 015, which implies the inbox indexes, database-time deadline enforcement, and immutable decision-evidence model are present before the API advertises current approval behavior.
 
 PostgreSQL time determines whether a pending inbox item is actionable or overdue. The `ACTIONABLE` projection excludes overdue requests. `state=PENDING` can still expose an overdue request before the approval-expiry worker materializes `EXPIRED`, but the item is returned with `actionable=false`. The response is never write authority.
 
@@ -173,9 +175,9 @@ Memory-mode runtime bootstrap also stores a real credential record so approval b
 
 ## Recovery-critical trust state
 
-Database backup manifests and restore verification require migration `014_approval_expiry`. The critical-state manifest includes approver identities, credential bindings, groups, memberships, assignments, assignment eligibility, approval deadline evidence, immutable audit evidence, and API-credential lifecycle state alongside mandates, approvals, decisions, receipts, idempotency, signing keys, and outbox state.
+Database backup manifests and restore verification require migration `015_approval_decision_evidence`. The critical-state manifest includes approver identities, credential bindings, groups, memberships, assignments, assignment eligibility, immutable approval decision comment/evidence, approval deadline evidence, immutable audit evidence, and API-credential lifecycle state alongside mandates, approvals, decisions, receipts, idempotency, signing keys, and outbox state.
 
-Migration 013 remains reconstructable index state, but migration 014 changes durable approval rows and transition semantics, so a pre-014 backup is not accepted as current recovery proof for a post-4C runtime.
+Migration 013 remains reconstructable index state, migration 014 changes durable approval deadline rows/transition semantics, and migration 015 adds canonical immutable decision evidence. A pre-015 backup is not accepted as current recovery proof for a post-4D runtime.
 
 ## Database-role separation
 

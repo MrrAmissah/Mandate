@@ -29,7 +29,7 @@ When the process environment is prepared directly rather than by the production 
 
 The command:
 
-1. verifies migration `014_approval_expiry`;
+1. verifies migration `015_approval_decision_evidence`;
 2. opens one read-only repeatable-read transaction and exports its PostgreSQL snapshot;
 3. captures the ordered migration registry and critical durable-state row counts inside that snapshot;
 4. gives the same exported snapshot to `pg_dump`, so the manifest and dump describe the same recovery point even while normal writes continue;
@@ -38,9 +38,9 @@ The command:
 7. calculates SHA-256;
 8. atomically publishes the dump and then its mode-`0600` JSON manifest.
 
-Critical durable state includes tenants, API credentials, mandates, approvals (including immutable deadline-expiry evidence), durable approver identities, credential bindings, approver groups and memberships, approval assignments and immutable eligibility snapshots, authorization decisions, action attempts, receipts, idempotency records, audit state, outbox/dead-letter state, and signing keys.
+Critical durable state includes tenants, API credentials, mandates, approvals (including immutable decision comments/evidence references and deadline-expiry evidence), durable approver identities, credential bindings, approver groups and memberships, approval assignments and immutable eligibility snapshots, authorization decisions, action attempts, receipts, idempotency records, audit state, outbox/dead-letter state, and signing keys.
 
-Migration 013 contains reconstructable inbox indexes, but migration 014 changes durable approval state and transition semantics. A pre-014 backup is therefore not accepted as current recovery proof for a post-4C runtime.
+Migration 013 contains reconstructable inbox indexes, migration 014 changes durable approval deadline state, and migration 015 adds durable decision evidence plus stricter decision-transition provenance. A pre-015 backup is therefore not accepted as current recovery proof for a post-4D runtime.
 
 The dump and manifest names are reserved exclusively before database work begins and remain reserved through publication. A concurrent process using the same label fails closed instead of sharing a `.partial` path or overwriting another backup. A failed invocation removes only artifacts it reserved or created.
 
@@ -62,7 +62,7 @@ The drill:
 1. verifies the manifest belongs to the selected artifact;
 2. recalculates and compares SHA-256 before restore;
 3. runs `pg_restore` in direct-database mode against only the explicitly disposable target, with `--clean --if-exists --exit-on-error --no-owner --no-privileges`;
-4. reloads the migration registry and requires migration 014;
+4. reloads the migration registry and requires migration 015;
 5. verifies exact row counts for every inventoried critical table, including approval identity, credential binding, assignment, eligibility, deadline-expiry and audit evidence.
 
 The PostgreSQL CI drill goes beyond row counts. It creates an isolated source database, performs a normal idempotent Mandate API mutation, registers a real Ed25519 signing key, stores a signed receipt, creates real approval authority state, and records dead-letter evidence. During backup it performs another source write only after the exported snapshot exists. After restoring into a fresh `mandate_restore_*` database, CI proves that:
@@ -71,7 +71,7 @@ The PostgreSQL CI drill goes beyond row counts. It creates an isolated source da
 - the original idempotent API request replays the same stored response;
 - durable approver identity, credential binding, group membership, assignment and immutable eligibility state survive together;
 - immutable audit state required for authenticated approval decisions and durable expiry remains in the recovery-critical dataset;
-- approval deadline columns and migration 014 survive the restore as part of canonical approval state;
+- approval deadline columns, decision comment/evidence, and migration 015 survive the restore as canonical approval state;
 - the restored receipt verifies against the restored signing-key registry;
 - the dead-letter message and append-only delivery attempt retain their terminal evidence;
 - the migration registry and all inventoried critical counts match the manifest exactly.
