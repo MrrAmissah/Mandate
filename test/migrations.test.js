@@ -207,6 +207,8 @@ test('approval evidence migration freezes bounded decision evidence and ties it 
   assert.match(sql, /octet_length\(value::text\) > 16384/);
   assert.match(sql, /evidence_url !~ '\^https:\/\/'/);
   assert.match(sql, /approval decision evidence is immutable/);
+  assert.match(sql, /approval must be created as clean pending authority/);
+  assert.match(sql, /BEFORE INSERT OR UPDATE ON mandate\.approvals/);
   assert.match(sql, /event\.data ->> 'decision' = NEW\.status/);
   assert.match(sql, /event\.data -> 'evidence' = current_approval\.decision_evidence/);
   assert.match(sql, /event\.data ->> 'decisionReason'/);
