@@ -461,7 +461,7 @@ paths:
                   type: array
                   maxItems: 8
                   default: []
-                  description: Immutable HTTPS references only. Mandate does not fetch or persist referenced content; aggregate metadata is capped at 16 KiB.
+                  description: Immutable HTTPS references only. Mandate does not fetch or persist referenced content; API metadata is capped at 15 KiB and PostgreSQL retains a 16 KiB hard ceiling.
                   items: { $ref: '#/components/schemas/ApprovalDecisionEvidenceReference' }
       responses:
         '200': { $ref: '#/components/responses/ApprovalResponse' }
