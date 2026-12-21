@@ -113,7 +113,9 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
     const unsafeEvidence = await createAssignedApproval('Reject malformed direct SQL evidence');
     for (const evidence of [
       [{ type: 'DOCUMENT', url: 'https://example.com/evidence?token=secret' }],
-      [{ type: 'DOCUMENT', url: 'https://example.com/evidence', secret: 'nope' }]
+      [{ type: 'DOCUMENT', url: 'https://example.com/evidence', secret: 'nope' }],
+      [{ url: 'https://example.com/evidence' }],
+      [{ type: 'DOCUMENT' }]
     ]) {
       await assert.rejects(
         pool.query(
