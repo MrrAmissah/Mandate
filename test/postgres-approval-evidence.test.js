@@ -66,17 +66,6 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
       now: baseNow
     }));
 
-    const malformedEvidence = await pool.query(
-      `SELECT mandate.validate_approval_decision_evidence($1::jsonb) AS valid_query,
-              mandate.validate_approval_decision_evidence($2::jsonb) AS valid_field`,
-      [
-        JSON.stringify([{ type: 'DOCUMENT', url: 'https://example.com/evidence?token=secret' }]),
-        JSON.stringify([{ type: 'DOCUMENT', url: 'https://example.com/evidence', secret: 'nope' }])
-      ]
-    );
-    assert.equal(malformedEvidence.rows[0].valid_query, false);
-    assert.equal(malformedEvidence.rows[0].valid_field, false);
-
     await assert.rejects(
       pool.query(
         `INSERT INTO mandate.approvals
@@ -120,6 +109,26 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
       }));
       return { approval, assignment };
     }
+
+    const unsafeEvidence = await createAssignedApproval('Reject malformed direct SQL evidence');
+    for (const evidence of [
+      [{ type: 'DOCUMENT', url: 'https://example.com/evidence?token=secret' }],
+      [{ type: 'DOCUMENT', url: 'https://example.com/evidence', secret: 'nope' }]
+    ]) {
+      await assert.rejects(
+        pool.query(
+          `UPDATE mandate.approvals
+              SET decision_evidence=$3::jsonb
+            WHERE tenant_id=$1 AND environment='test' AND id=$2`,
+          [tenantId, unsafeEvidence.approval.id, JSON.stringify(evidence)]
+        ),
+        /approval decision evidence is invalid/
+      );
+    }
+    assert.deepEqual(
+      (await store.get('approvals', ownership, unsafeEvidence.approval.id)).decisionEvidence,
+      []
+    );
 
     const oversizedComment = await createAssignedApproval('Reject oversized direct SQL decision comment');
     await assert.rejects(
