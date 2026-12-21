@@ -138,13 +138,29 @@ test('runtime approval decisions derive approver identity from authentication, n
       server.baseUrl,
       `/v1/approvals/${approvalResult.body.id}/decide`,
       apiKey,
-      { decision: 'APPROVED', reason: 'Reviewed' },
+      {
+        decision: 'APPROVED',
+        reason: 'Reviewed',
+        evidence: [{
+          type: 'CHANGE',
+          url: 'https://github.com/owner/repo/pull/42',
+          label: 'Reviewed pull request',
+          sha256: `sha256:${'b'.repeat(64)}`
+        }]
+      },
       'real-decision'
     );
     assert.equal(decided.response.status, 200);
     assert.equal(decided.body.status, 'APPROVED');
     assert.equal(decided.body.decidedBy, approver.id);
     assert.equal(decided.body.decidedByApproverId, approver.id);
+    assert.equal(decided.body.decisionReason, 'Reviewed');
+    assert.deepEqual(decided.body.decisionEvidence, [{
+      type: 'CHANGE',
+      url: 'https://github.com/owner/repo/pull/42',
+      label: 'Reviewed pull request',
+      sha256: `sha256:${'b'.repeat(64)}`
+    }]);
 
     const decisionAudit = store.list('auditEvents', ownership)
       .find((event) => event.type === 'approval.decided');
@@ -152,6 +168,23 @@ test('runtime approval decisions derive approver identity from authentication, n
     assert.equal(decisionAudit.actorId, approver.id);
     assert.equal(decisionAudit.data.credentialId, credentialId);
     assert.equal(decisionAudit.data.assignmentId, approvalResult.body.assignment.id);
+    assert.equal(decisionAudit.data.decisionReason, 'Reviewed');
+    assert.deepEqual(decisionAudit.data.evidence, decided.body.decisionEvidence);
+    assert.equal(decisionAudit.createdAt, decided.body.decidedAt);
+
+    const evidenceSubstitution = await post(
+      server.baseUrl,
+      `/v1/approvals/${approvalResult.body.id}/decide`,
+      apiKey,
+      {
+        decision: 'APPROVED',
+        reason: 'Changed after commit',
+        evidence: [{ type: 'OTHER', url: 'https://example.com/different-evidence' }]
+      },
+      'real-decision'
+    );
+    assert.equal(evidenceSubstitution.response.status, 409);
+    assert.equal(evidenceSubstitution.body.error.code, 'IDEMPOTENCY_CONFLICT');
   } finally {
     await server.close();
   }

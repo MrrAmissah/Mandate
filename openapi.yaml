@@ -1,16 +1,18 @@
 openapi: 3.1.0
 info:
   title: Mandate-API
-  version: 0.10.0
+  version: 0.11.0
   summary: Delegated authorization, assigned human approvals, database-time approval expiry, authority-scoped approval inboxes, single-use execution attempts, and append-only signed receipts for AI agents
   description: |
     Mandate-API is a provider-independent trust layer for consequential agent actions.
     Sensitive actions can require an approval assigned to a durable approver identity or an
     eligibility-snapshotted approver group. The approval inbox derives visibility from the
     authenticated credential's active approver identity, current assignment, and immutable
-    assignment-time eligibility snapshot. Approval deadlines are enforced by PostgreSQL time:
-    overdue PENDING or APPROVED-but-unconsumed approvals converge to durable EXPIRED state and
-    cannot be decided, reassigned, cancelled, or consumed after the deadline. An ALLOW decision
+    assignment-time eligibility snapshot. Approval decisions may carry a bounded human comment and
+    typed HTTPS evidence references that are stored immutably and matched to audit provenance.
+    Approval deadlines are enforced by PostgreSQL time: overdue PENDING or APPROVED-but-unconsumed
+    approvals converge to durable EXPIRED state and cannot be decided, reassigned, cancelled, or
+    consumed after the deadline. An ALLOW decision
     must be reserved by one ActionAttempt and completed with execution evidence before one root
     Receipt is signed. Corrections append a linear signed successor chain; they never rewrite the
     original receipt or its execution evidence.
@@ -450,7 +452,17 @@ paths:
               required: [decision]
               properties:
                 decision: { type: string, enum: [APPROVED, REJECTED] }
-                reason: { type: [string, 'null'], maxLength: 2000 }
+                reason:
+                  type: [string, 'null']
+                  minLength: 1
+                  maxLength: 2000
+                  description: Optional human decision comment stored immutably with the decision.
+                evidence:
+                  type: array
+                  maxItems: 8
+                  default: []
+                  description: Immutable HTTPS references only. Mandate does not fetch or persist referenced content; API metadata is capped at 15 KiB and PostgreSQL retains a 16 KiB hard ceiling.
+                  items: { $ref: '#/components/schemas/ApprovalDecisionEvidenceReference' }
       responses:
         '200': { $ref: '#/components/responses/ApprovalResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -1061,10 +1073,27 @@ components:
         summary: { type: string, minLength: 1 }
         expiresAt: { type: [string, 'null'], format: date-time }
         assignment: { $ref: '#/components/schemas/ApprovalAssignmentSelector' }
+    ApprovalDecisionEvidenceReference:
+      type: object
+      additionalProperties: false
+      required: [type, url]
+      properties:
+        type: { type: string, enum: [DOCUMENT, TICKET, CHANGE, POLICY, OTHER] }
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: '^https://'
+          description: Absolute HTTPS reference with no credentials, query string, or fragment. Mandate never dereferences it.
+        label: { type: [string, 'null'], minLength: 1, maxLength: 200 }
+        sha256:
+          type: [string, 'null']
+          pattern: '^sha256:[0-9a-f]{64}$'
+          description: Optional digest of the externally retained evidence object.
     Approval:
       type: object
       additionalProperties: true
-      required: [id, mandateId, agentId, action, resource, summary, status, requestedAt, decidedAt, decidedBy, decisionReason, consumedAt, consumedByDecisionId]
+      required: [id, mandateId, agentId, action, resource, summary, status, requestedAt, decidedAt, decidedBy, decisionReason, decisionEvidence, consumedAt, consumedByDecisionId]
       properties:
         id: { type: string, pattern: '^apr_.+' }
         mandateId: { type: string, pattern: '^mnd_.+' }
@@ -1080,7 +1109,15 @@ components:
           type: [string, 'null']
           description: Compatibility projection; new decisions contain the server-derived approver identity ID.
         decidedByApproverId: { type: [string, 'null'], pattern: '^apv_.+' }
-        decisionReason: { type: [string, 'null'] }
+        decisionReason:
+          type: [string, 'null']
+          maxLength: 2000
+          description: Immutable human comment captured with an approval decision.
+        decisionEvidence:
+          type: array
+          maxItems: 8
+          items: { $ref: '#/components/schemas/ApprovalDecisionEvidenceReference' }
+          description: Immutable external evidence references captured with the decision.
         cancelledAt: { type: [string, 'null'], format: date-time }
         cancelledByCredentialId: { type: [string, 'null'], pattern: '^key_.+' }
         cancellationReason: { type: [string, 'null'] }
