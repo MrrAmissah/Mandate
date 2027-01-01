@@ -154,7 +154,9 @@ integration('consumed approvals and signed receipts survive PostgreSQL restart',
             decision: 'APPROVED',
             approverId: approver.id,
             credentialId,
-            assignmentId: assignment.id
+            assignmentId: assignment.id,
+            decisionReason: result.approval.decisionReason,
+            evidence: result.approval.decisionEvidence
           },
           now: fixedNow
         });

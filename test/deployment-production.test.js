@@ -189,7 +189,7 @@ test('runtime role policy resets every inventoried schema and all routine kinds'
   assert.doesNotMatch(joined, /GRANT [^;]*DELETE[^;]*TO "mandate_approval_expiry_worker"/);
   assert.doesNotMatch(joined, /GRANT [^;]*DELETE[^;]*TO "mandate_outbox_worker"/);
   assert.doesNotMatch(joined, /GRANT [^;]*CREATE[^;]*TO "mandate_/);
-  assert.equal(databaseRolePolicy.requiredMigration, '014_approval_expiry');
+  assert.equal(databaseRolePolicy.requiredMigration, '015_approval_decision_evidence');
   assert.deepEqual(databaseRolePolicy.functionRoles, []);
 });
 

@@ -78,6 +78,7 @@ test('runtime approval decisions derive approver identity from authentication, n
   ];
   const store = new MemoryStore(ownership);
   store.save('apiCredentials', ownership, credential(credentialId, apiKey, scopes));
+  const now = new Date();
   const mandate = createMandate({
     principalId: 'principal_owner',
     agentId: 'agent_coder',
@@ -85,8 +86,8 @@ test('runtime approval decisions derive approver identity from authentication, n
     resources: ['github:owner/repo'],
     allowedActions: ['pull_request.merge'],
     approvalRequiredActions: ['pull_request.merge'],
-    validUntil: '2027-01-01T00:00:00.000Z'
-  }, fixedNow);
+    validUntil: new Date(now.getTime() + 7_200_000).toISOString()
+  }, now);
   store.save('mandates', ownership, mandate);
 
   const signer = createReceiptSigner({ keyId: 'key_approval_runtime_signer' });
@@ -118,7 +119,7 @@ test('runtime approval decisions derive approver identity from authentication, n
       action: 'pull_request.merge',
       resource: 'github:owner/repo',
       summary: 'Approve merge after review',
-      expiresAt: '2026-12-31T21:00:00.000Z',
+      expiresAt: new Date(now.getTime() + 3_600_000).toISOString(),
       assignment: { type: 'APPROVER', id: approver.id }
     }, 'create-assigned-approval');
     assert.equal(approvalResult.response.status, 201);
@@ -138,13 +139,29 @@ test('runtime approval decisions derive approver identity from authentication, n
       server.baseUrl,
       `/v1/approvals/${approvalResult.body.id}/decide`,
       apiKey,
-      { decision: 'APPROVED', reason: 'Reviewed' },
+      {
+        decision: 'APPROVED',
+        reason: 'Reviewed',
+        evidence: [{
+          type: 'CHANGE',
+          url: 'https://github.com/owner/repo/pull/42',
+          label: 'Reviewed pull request',
+          sha256: `sha256:${'b'.repeat(64)}`
+        }]
+      },
       'real-decision'
     );
     assert.equal(decided.response.status, 200);
     assert.equal(decided.body.status, 'APPROVED');
     assert.equal(decided.body.decidedBy, approver.id);
     assert.equal(decided.body.decidedByApproverId, approver.id);
+    assert.equal(decided.body.decisionReason, 'Reviewed');
+    assert.deepEqual(decided.body.decisionEvidence, [{
+      type: 'CHANGE',
+      url: 'https://github.com/owner/repo/pull/42',
+      label: 'Reviewed pull request',
+      sha256: `sha256:${'b'.repeat(64)}`
+    }]);
 
     const decisionAudit = store.list('auditEvents', ownership)
       .find((event) => event.type === 'approval.decided');
@@ -152,6 +169,23 @@ test('runtime approval decisions derive approver identity from authentication, n
     assert.equal(decisionAudit.actorId, approver.id);
     assert.equal(decisionAudit.data.credentialId, credentialId);
     assert.equal(decisionAudit.data.assignmentId, approvalResult.body.assignment.id);
+    assert.equal(decisionAudit.data.decisionReason, 'Reviewed');
+    assert.deepEqual(decisionAudit.data.evidence, decided.body.decisionEvidence);
+    assert.equal(decisionAudit.createdAt, decided.body.decidedAt);
+
+    const evidenceSubstitution = await post(
+      server.baseUrl,
+      `/v1/approvals/${approvalResult.body.id}/decide`,
+      apiKey,
+      {
+        decision: 'APPROVED',
+        reason: 'Changed after commit',
+        evidence: [{ type: 'OTHER', url: 'https://example.com/different-evidence' }]
+      },
+      'real-decision'
+    );
+    assert.equal(evidenceSubstitution.response.status, 409);
+    assert.equal(evidenceSubstitution.body.error.code, 'IDEMPOTENCY_CONFLICT');
   } finally {
     await server.close();
   }

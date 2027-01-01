@@ -337,7 +337,7 @@ This phase must not weaken canonical JSON verification or the append-only correc
 
 ## Phase 4 — approval operations
 
-Status: Phase 4A assignment authority, Phase 4B authority-scoped inbox, and Phase 4C database-time approval expiry are implemented. Phase 4D approval evidence is the next trust dependency.
+Status: Phase 4A assignment authority, Phase 4B authority-scoped inbox, Phase 4C database-time approval expiry, and Phase 4D immutable approval evidence are implemented. Phase 4E multi-party approval is the next approval-control dependency.
 
 ### Phase 4A — approval assignment model
 
@@ -438,14 +438,34 @@ Exit gate for 4C:
 
 ### Phase 4D — approval evidence
 
-Next dependency.
+Status: implemented in the approval-evidence tranche.
 
-Scope:
+Delivered:
 
-- decision comment;
-- optional evidence links with bounded validation;
-- immutable who/when/why history;
-- no secret or arbitrary provider-body persistence.
+- an optional human decision comment bounded to 2,000 Unicode characters;
+- up to eight typed external evidence references per decision;
+- HTTPS-only reference validation with no embedded credentials, query strings, or fragments;
+- optional SHA-256 content fingerprints without storing or fetching the referenced content;
+- migration `015_approval_decision_evidence` with database validation for evidence type, shape, count, serialized size, URL form, labels, hashes, and duplicate URLs;
+- a clean-`PENDING` creation guard that rejects direct terminal approval inserts and pre-populated decision provenance;
+- one canonical approval-row write for status, decision time, authenticated approver identity, comment, and evidence;
+- deferred PostgreSQL verification that immutable `approval.decided` audit evidence exactly matches decision status, approver, assignment, comment, and evidence;
+- post-decision immutability for decision time, actor identity, comment, and evidence even across later `CONSUMED` or `EXPIRED` transitions;
+- payload-bound idempotency so the same idempotency key cannot silently substitute different evidence;
+- API, database-role, and recovery readiness advanced to migration 015 while the approval-expiry worker retains its narrower migration-014 execution dependency;
+- real backup/restore proof that approval decision evidence survives the same recovery point as authority, receipts, signing keys, idempotency, and outbox state;
+- OpenAPI v0.11.0, dedicated lifecycle/security documentation, domain adversarial tests, runtime audit tests, migration contract tests, and real PostgreSQL bypass/immutability proofs.
+
+Exit gate for 4D:
+
+- caller text cannot choose the deciding human identity;
+- decision evidence cannot contain token-bearing URL query/fragment/userinfo forms;
+- malformed, oversized, duplicate, or unsupported evidence is rejected before persistence and by PostgreSQL shape validation;
+- an approval cannot be inserted directly in a terminal decision state;
+- an apparently valid decision cannot commit when its immutable audit event carries different status, comment, evidence, assignment, credential, or approver provenance;
+- decision comment/evidence cannot be edited after the decision;
+- recovery preserves both canonical decision state and its immutable audit evidence;
+- Mandate stores evidence references and optional hashes, never fetched remote bodies or arbitrary provider payloads.
 
 ### Phase 4E — multi-party approval
 

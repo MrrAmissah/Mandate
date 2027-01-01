@@ -655,20 +655,13 @@ export async function decideAssignedApproval({
   if (!assignment.eligibleApproverIds.includes(approver.id)) {
     throw new DomainError('APPROVER_NOT_ELIGIBLE', 'The authenticated approver is not eligible for this approval assignment.', 403);
   }
-  const decided = decide(approval, { ...input, decidedBy: approver.id }, now);
+  const decided = Object.freeze({
+    ...decide(approval, { ...input, decidedBy: approver.id }, now),
+    decidedByApproverId: approver.id
+  });
   await view.save('approvals', ownership, decided);
-  if (isPostgres(view)) {
-    await view.queryable.query(
-      `UPDATE mandate.approvals
-       SET decided_by_approver_id=$4
-       WHERE tenant_id=$1 AND environment=$2 AND id=$3`,
-      [ownership.tenantId, ownership.environment, approval.id, approver.id]
-    );
-  } else {
-    await view.save('approvals', ownership, { ...decided, decidedByApproverId: approver.id });
-  }
   return Object.freeze({
-    approval: Object.freeze({ ...decided, decidedByApproverId: approver.id }),
+    approval: decided,
     approver,
     assignment
   });

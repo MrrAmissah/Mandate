@@ -1,5 +1,5 @@
 const RUNTIME_ROLE_IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
-export const DATABASE_ROLE_POLICY_VERSION = '2026-09-06.1';
+export const DATABASE_ROLE_POLICY_VERSION = '2026-12-21.1';
 
 const ROLE_ENVIRONMENT = Object.freeze({
   api: 'MANDATE_DATABASE_API_ROLE',
@@ -75,7 +75,7 @@ const TABLE_GRANTS = Object.freeze({
   })
 });
 
-const REQUIRED_MIGRATION = '014_approval_expiry';
+const REQUIRED_MIGRATION = '015_approval_decision_evidence';
 const POLICY_LOCK_NAME = 'mandate:database-role-policy';
 const SESSION_TERMINATION_TIMEOUT_MS = 5_000;
 

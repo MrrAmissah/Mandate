@@ -1,42 +1,41 @@
-<img src="./assets/mandate-logo.PNG" alt="Mandate-API logo" width="92" align="left" />
+<h1 align="center">
+  <img src="./assets/mandate-raven.png" alt="Mandate-API" width="392" />
+</h1>
 
-# Mandate-API
-
-**Policy-governed authorization for AI agents and automation.**
-
-<br clear="left" />
+<p align="center"><strong>Policy-governed authorization for AI agents and automation.</strong></p>
 
 [![Build](https://img.shields.io/github/actions/workflow/status/MrrAmissah/Mandate/ci.yml?branch=main&label=build)](https://github.com/MrrAmissah/Mandate/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/github/actions/workflow/status/MrrAmissah/Mandate/ci.yml?branch=main&label=tests)](https://github.com/MrrAmissah/Mandate/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-3f3f46)](./LICENSE)
 ![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
-![OpenAPI](https://img.shields.io/badge/OpenAPI-v0.10.0-6BA539?logo=openapiinitiative&logoColor=white)
+![OpenAPI](https://img.shields.io/badge/OpenAPI-v0.11.0-6BA539?logo=openapiinitiative&logoColor=white)
 
-Mandate-API is a provider-independent trust layer for AI agents: delegated authorization, durable approval authority, database-time approval expiry, authority-scoped approver inboxes, single-use execution attempts, and cryptographically signed action receipts.
+Mandate-API is a provider-independent trust layer for AI agents: delegated authorization, durable approval authority, immutable human decision evidence, database-time approval expiry, authority-scoped approver inboxes, single-use execution attempts, and cryptographically signed action receipts.
 
-It answers six questions ordinary application authorization does not answer well:
+It answers seven questions ordinary application authorization does not answer well:
 
 1. What may this specific agent do for this task, resource, and time window?
 2. Which durable human approver identities are actually eligible to decide a sensitive request?
 3. Which pending approvals are genuinely actionable by the human identity behind this authenticated credential right now?
-4. When does approval authority actually stop, including after an approval was granted but not yet consumed?
-5. Which caller acquired and completed the one execution opportunity represented by an authorization decision?
-6. What verifiable evidence records the authority, execution, outcome, and any later append-only correction?
+4. What bounded external evidence and human reasoning accompanied the approval decision?
+5. When does approval authority actually stop, including after an approval was granted but not yet consumed?
+6. Which caller acquired and completed the one execution opportunity represented by an authorization decision?
+7. What verifiable evidence records the authority, execution, outcome, and any later append-only correction?
 
-## Target architecture concept
+## How Mandate authorizes an action
 
-> **Directional concept, not a literal map of the current runtime.** The implemented service issues a root receipt only after an `ALLOW` decision has been reserved and its action attempt reaches `COMPLETED`. Audit logs and observability never mint receipts. Rate limiting, broad RBAC/ABAC administration, integration clients, and full dashboards shown below remain future controls unless described as implemented elsewhere in this README.
+The caller asks Mandate to evaluate an action before invoking a tool. A human approval lets the caller submit the request again with the approval ID. Mandate rechecks the policy and any deadline before returning `ALLOW`.
 
 <p align="center">
-  <img src="./assets/mandate-architecture.png" alt="Conceptual Mandate target architecture showing clients, policy evaluation, approval and deny outcomes, execution evidence, and signed receipts" width="100%" />
+  <img src="./assets/mandate-architecture.png" alt="Authorization flow. DENY stops the request. REQUIRE_APPROVAL returns to policy evaluation after approval. Only ALLOW can be reserved once. A completed attempt is required for a signed receipt." width="100%" />
 </p>
 
-Mandate-API sits between agents and tools. It allows permitted actions, pauses sensitive actions for assigned human approval, blocks prohibited actions, enforces approval deadlines with PostgreSQL time, and records completed execution as independently verifiable evidence. The exact implemented lifecycle is documented in **Core flow** below.
+The caller runs the external tool and submits execution evidence. Only a `COMPLETED` attempt can produce a signed root receipt. A cancelled or expired reservation cannot produce one. [See the API calls in order](#core-flow).
 
 ## Current milestone: durable execution, approval authority, deadline enforcement, evidence and operational foundation
 
-The current platform binds authorization decisions to one execution attempt, terminal evidence, one immutable root receipt, and an optional linear chain of signed correction receipts. Sensitive approval requests are bound to durable approver identities or assignment-time group snapshots instead of caller-supplied human text. The approver-facing inbox derives visibility from the authenticated credential's live approver binding, current assignment, and immutable eligibility snapshot rather than from broad administrative approval-read authority.
+The current platform binds authorization decisions to one execution attempt, terminal evidence, one immutable root receipt, and an optional linear chain of signed correction receipts. Sensitive approval requests are bound to durable approver identities or assignment-time group snapshots instead of caller-supplied human text. Approval decisions may additionally carry one bounded human comment and up to eight typed HTTPS evidence references, stored as immutable decision provenance and matched exactly against the immutable decision audit event. The approver-facing inbox derives visibility from the authenticated credential's live approver binding, current assignment, and immutable eligibility snapshot rather than from broad administrative approval-read authority.
 
 PostgreSQL time is now the approval deadline authority. An overdue `PENDING` approval cannot be decided, reassigned, or cancelled after the database deadline. An approval that was validly `APPROVED` before its deadline still cannot be consumed after that deadline. A separately supervised approval-expiry worker converges overdue `PENDING` and `APPROVED` records to durable `EXPIRED` state, terminates active assignments, and writes immutable audit/outbox evidence. Action-attempt reservations retain their own separate expiry process and database identity.
 
@@ -57,8 +56,11 @@ Implemented now:
 - cursor/keyset-paginated inbox reads backed by approver-first and pending-order PostgreSQL indexes;
 - reassigned and terminal approvals removed from the former/current approver inbox without rewriting assignment history;
 - server-derived approval decision attribution; caller-supplied `decidedBy` is not authoritative;
+- bounded immutable decision comments plus up to eight typed external HTTPS evidence references, with optional SHA-256 content fingerprints and no remote-body fetching;
+- rejection of secret-bearing evidence URLs containing credentials, query strings, or fragments;
 - fail-closed rejection of ambiguous credential-binding selectors;
-- PostgreSQL final-arbiter checks requiring an active eligible approver plus immutable `approval.decided` audit evidence tied to the exact active credential binding before a pending approval can commit as approved/rejected;
+- one canonical approval-row transition for decision status, authenticated approver identity, comment, and evidence;
+- PostgreSQL final-arbiter checks requiring an active eligible approver plus immutable `approval.decided` audit evidence whose decision, credential, assignment, comment, and evidence exactly match the canonical approval row before a pending approval can commit as approved/rejected;
 - PostgreSQL `clock_timestamp()` enforcement for approval decision, reassignment/new assignment, cancellation, consumption, and expiry precedence;
 - durable `PENDING → EXPIRED` and `APPROVED → EXPIRED` materialization with immutable `expiredAt`, `expirationReason`, and `expirationRequestId` evidence;
 - active approval assignments terminated as `EXPIRED` in the same transaction as approval expiry;
@@ -92,7 +94,7 @@ Implemented now:
 - cross-worker database-role tests proving the two expiry workers cannot mutate each other's domain tables;
 - a non-root/read-only production image and deployment-neutral Compose topology with health checks, restart/shutdown rules, CPU/memory/PID/log bounds and private worker operations surfaces;
 - snapshot-consistent PostgreSQL backup/restore tooling with SHA-256 manifests and disposable restore targets;
-- recovery-critical verification requiring migration `014_approval_expiry` and preserving approval authority/deadline evidence alongside receipts, keys and outbox state;
+- recovery-critical verification requiring migration `015_approval_decision_evidence` and preserving approval authority, immutable decision comment/evidence, and deadline evidence alongside receipts, keys and outbox state;
 - a real PostgreSQL recovery drill proving migration continuity, idempotent API replay, approval-authority continuity, historical receipt/key verification and outbox/dead-letter continuity;
 - a deployment-neutral production-operations contract with initial health/metric alert baselines and rollback/escalation rules;
 - real PostgreSQL restart, isolation, approval-assignment, approval-inbox, approval-expiry/consumption-race, decision-concurrency, attempt, receipt, supersession, outbox, key-rotation, replay, retention, database-role and recovery tests.
@@ -169,42 +171,14 @@ The committed conformance fixture contains only a public key and signed receipt.
 
 ## Core flow
 
-```text
-Principal defines authority
-          ↓
-Agent proposes an action
-          ↓
-Mandate-API evaluates policy
-          ↓
-ALLOW / DENY / REQUIRE_APPROVAL
-                  ↓
-        approval assigned to one approver
-        or an assignment-time group snapshot
-                  ↓
-     approver inbox derives current authority
-                  ↓
-        authenticated eligible approver decides
-                  ↓
-        before expiresAt? ─────── no ─────→ EXPIRED
-                  ↓ yes
-             APPROVED
-                  ↓
-       consumed before expiresAt?
-          ↓ yes             ↓ no
-        ALLOW             EXPIRED
-          ↓
-Caller reserves the ALLOW decision once
-          ↓
-Tool executes within the reservation window
-          ↓
-Caller completes the attempt with hashes and tool metadata
-          ↓
-Mandate-API signs an immutable v1.1 root receipt
-          ↓ optional correction
-Mandate-API verifies the predecessor and appends a v1.2 successor
-```
+1. **Define authority.** Create a mandate with `POST /v1/mandates` and specify the agent, resources, actions and limits.
+2. **Check policy.** Call `POST /v1/authorize`. Stop on `DENY`. For `ALLOW`, proceed to reservation.
+3. **Resolve a required approval.** On `REQUIRE_APPROVAL`, request approval through `POST /v1/approvals`. An eligible approver decides through `POST /v1/approvals/{id}/decide`. Only after approval, resubmit the same action to `POST /v1/authorize` with `approvalId` and a fresh idempotency key. Wait for `ALLOW` before proceeding.
+4. **Reserve and execute.** Reserve the decision once through `POST /v1/action-attempts`. The caller runs the tool within the reservation window.
+5. **Record the outcome.** Submit the outcome, hashes and tool metadata through `POST /v1/action-attempts/{id}/complete`.
+6. **Request a receipt.** Call `POST /v1/receipts` for the completed attempt. Mandate signs an immutable v1.1 root receipt. For a correction, `POST /v1/receipts/{id}/supersede` verifies the predecessor and appends a v1.2 successor.
 
-A valid API key is not, by itself, approval authority. A decision requires the dedicated scope, an active credential binding to a durable approver identity, an active assignment, membership in that assignment's immutable eligibility snapshot, and an immutable decision audit event carrying the same credential/approver/assignment proof. Group membership added after assignment does not authorize that old request.
+A valid API key is not, by itself, approval authority. A decision requires the dedicated scope, an active credential binding to a durable approver identity, an active assignment, membership in that assignment's immutable eligibility snapshot, and an immutable decision audit event carrying the same credential/approver/assignment proof plus the exact decision comment/evidence stored on the approval row. Group membership added after assignment does not authorize that old request. Evidence references are metadata only: Mandate never fetches their content.
 
 Likewise, broad `approvals:read` access is not approver inbox authority. The inbox requires `approval_inbox:read` plus a live approver binding and current immutable assignment eligibility. A reassignment removes the item from the old assignee's current inbox. A terminal approval disappears. An overdue request that remains durably `PENDING` can be inspected through `state=PENDING`, but it is always returned with `actionable=false` until the approval-expiry worker materializes `EXPIRED`.
 
@@ -257,7 +231,7 @@ Unused action-attempt reservations are independently materialized as `EXPIRED` b
 | `GET` | `/v1/approvals/:id/assignment` | Retrieve the active assignment and immutable eligibility snapshot |
 | `POST` | `/v1/approvals/:id/reassign` | Replace the active assignment with a new snapshot before the deadline |
 | `POST` | `/v1/approvals/:id/cancel` | Cancel a pending approval with durable operator evidence before the deadline |
-| `POST` | `/v1/approvals/:id/decide` | Approve or reject as the authenticated eligible approver before the database deadline |
+| `POST` | `/v1/approvals/:id/decide` | Approve or reject with optional bounded comment/evidence as the authenticated eligible approver before the database deadline |
 | `GET` | `/v1/approval-inbox` | List current authority-scoped approval work (`ACTIONABLE` by default or all `PENDING`) |
 | `GET` | `/v1/approval-inbox/:id` | Inspect one currently visible pending approval inbox item |
 | `POST` | `/v1/authorize` | Evaluate an agent action; approved approval consumption is deadline-guarded |
@@ -273,12 +247,13 @@ Unused action-attempt reservations are independently materialized as `EXPIRED` b
 
 Approval expiry itself has no public mutation endpoint. It is an internal, database-authoritative convergence process.
 
-See [`openapi.yaml`](./openapi.yaml) for the stable v0.10.0 contract.
+See [`openapi.yaml`](./openapi.yaml) for the stable v0.11.0 contract.
 
 ## Documentation
 
 - [Product blueprint](./docs/PRODUCT_BLUEPRINT.md)
 - [API conventions](./docs/API_CONVENTIONS.md)
+- [Approval decision evidence](./docs/APPROVAL_EVIDENCE.md)
 - [Action attempts and receipts](./docs/ACTION_ATTEMPTS.md)
 - [Action-attempt expiry process](./docs/ACTION_ATTEMPT_EXPIRY.md)
 - [Receipt supersession](./docs/RECEIPT_SUPERSESSION.md)
@@ -309,7 +284,9 @@ See [`openapi.yaml`](./openapi.yaml) for the stable v0.10.0 contract.
 - Overdue-but-unmaterialized pending approvals may be inspected but are never reported as actionable.
 - Group eligibility is snapshotted at assignment time; later membership additions cannot expand authority over an existing request.
 - Reassignment/cancellation preserve prior assignment history rather than rewriting it.
-- PostgreSQL independently rejects terminal approval decisions unless immutable audit evidence proves the same active credential binding, approver identity and active assignment eligibility at decision time.
+- PostgreSQL independently rejects terminal approval decisions unless immutable audit evidence proves the same active credential binding, approver identity, active assignment eligibility, decision status, comment, and evidence references at decision time.
+- New approval rows must begin as clean `PENDING` authority; direct terminal inserts and pre-populated decision provenance are rejected.
+- Decision time, actor, comment, and evidence are immutable after a decision commits.
 - PostgreSQL time, not an application-host clock, determines approval decision/reassignment/cancellation/consumption deadlines and durable approval expiry.
 - Overdue `PENDING` and `APPROVED` approvals converge only to `EXPIRED`; an expired approval cannot retain an active assignment.
 - A validly approved approval cannot be consumed after its deadline.
@@ -337,9 +314,9 @@ See [`openapi.yaml`](./openapi.yaml) for the stable v0.10.0 contract.
 - Idempotency cleanup cannot shorten the seven-day replay floor or cross tenant/environment scope.
 - Runtime and worker database identities cannot migrate, own schema objects, inherit broad roles, or silently gain default grants.
 - Dead letters are never automatically replayed or reset in place.
-- Recovery verification requires migration `014_approval_expiry` and exact migration/trust-state continuity before a backup is accepted as a proven restore artifact.
-- API readiness requires migration `014_approval_expiry`, which also implies the migration-013 inbox indexes are present.
+- Recovery verification requires migration `015_approval_decision_evidence` and exact migration/trust-state continuity before a backup is accepted as a proven restore artifact.
+- API readiness requires migration `015_approval_decision_evidence`, which also implies the migration-013 inbox indexes and migration-014 database-time deadline enforcement are present.
 
 ## Not production-ready yet
 
-The repository now has durable PostgreSQL state, durable single-approver/group assignment authority, an authority-scoped approver inbox, database-time approval expiry, separate least-privilege expiry workers, controlled dead-letter operations, snapshot-consistent recovery proof and a deployment-neutral supervision baseline. It is still **not ready for consequential autonomous production use** until the chosen deployment supplies and proves the remaining external controls: TLS termination and firewall/trusted-proxy policy, paging and centralized logs/SIEM, production backup scheduling/PITR with measured RPO/RTO, HA/failover where required, an approved live dead-letter replay process, an externally reviewed real delivery handler, container vulnerability/SBOM/provenance controls, and the later approval-evidence, multi-party approval, integration, SDK and enterprise work described in the roadmap.
+The repository now has durable PostgreSQL state, durable single-approver/group assignment authority, an authority-scoped approver inbox, database-time approval expiry, separate least-privilege expiry workers, controlled dead-letter operations, snapshot-consistent recovery proof and a deployment-neutral supervision baseline. It is still **not ready for consequential autonomous production use** until the chosen deployment supplies and proves the remaining external controls: TLS termination and firewall/trusted-proxy policy, paging and centralized logs/SIEM, production backup scheduling/PITR with measured RPO/RTO, HA/failover where required, an approved live dead-letter replay process, an externally reviewed real delivery handler, container vulnerability/SBOM/provenance controls, and the later multi-party approval, integration, SDK and enterprise work described in the roadmap.

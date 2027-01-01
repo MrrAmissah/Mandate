@@ -190,7 +190,9 @@ integration('PostgreSQL approval expiry uses database time, one-winner claims an
           decision: decided.approval.status,
           approverId: decided.approver.id,
           credentialId: approverCredentialId,
-          assignmentId: decided.assignment.id
+          assignmentId: decided.assignment.id,
+          decisionReason: decided.approval.decisionReason,
+          evidence: decided.approval.decisionEvidence
         },
         now: new Date(decided.approval.decidedAt)
       });
@@ -266,7 +268,9 @@ integration('PostgreSQL approval expiry uses database time, one-winner claims an
             decision: decided.approval.status,
             approverId: decided.approver.id,
             credentialId: approverCredentialId,
-            assignmentId: decided.assignment.id
+            assignmentId: decided.assignment.id,
+          decisionReason: decided.approval.decisionReason,
+          evidence: decided.approval.decisionEvidence
           },
           now: fakeBeforeDeadline
         });

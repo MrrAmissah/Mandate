@@ -185,7 +185,9 @@ integration('PostgreSQL rejects free-text attribution and requires exact credent
           decision: result.approval.status,
           approverId: result.approver.id,
           credentialId,
-          assignmentId: result.assignment.id
+          assignmentId: result.assignment.id,
+          decisionReason: result.approval.decisionReason,
+          evidence: result.approval.decisionEvidence
         },
         now: decisionNow
       });

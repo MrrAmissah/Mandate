@@ -20,4 +20,5 @@ test('approval decisions allow one-click approval without a reason', () => {
 
   assert.equal(decided.status, 'APPROVED');
   assert.equal(decided.decisionReason, null);
+  assert.deepEqual(decided.decisionEvidence, []);
 });

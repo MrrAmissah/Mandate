@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { applyMigrations } from '../src/store/postgres-migrations.js';
-import { applyDatabaseRolePolicy } from '../src/deployment/database-role-policy.js';
+import { applyDatabaseRolePolicy, DATABASE_ROLE_POLICY_VERSION } from '../src/deployment/database-role-policy.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 const postgresTest = databaseUrl ? test : test.skip;
@@ -62,7 +62,7 @@ postgresTest('database role policy removes database CREATE inherited through PUB
     }
 
     const result = await applyDatabaseRolePolicy(client, { roles });
-    assert.equal(result.policyVersion, '2026-09-06.1');
+    assert.equal(result.policyVersion, DATABASE_ROLE_POLICY_VERSION);
 
     const publicPrivilege = await client.query(
       'SELECT has_database_privilege($1, $2, $3) AS allowed',

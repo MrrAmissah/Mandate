@@ -67,7 +67,7 @@ Runs the deterministic policy order, consumes approval and use capacity atomical
 
 ### Approval service
 
-Creates exact review payloads, enforces approver policy, records decisions, expires requests, and guarantees single-use consumption by default.
+Creates exact review payloads, enforces approver policy, records immutable decision comments and bounded external evidence references, expires requests, and guarantees single-use consumption by default. Decision status, authenticated approver identity, comment and evidence commit as one canonical approval-row transition and must match immutable audit provenance.
 
 ### Action-attempt service
 
@@ -124,6 +124,7 @@ Important constraints:
 - uniqueness for idempotency scope and key;
 - immutable decision and receipt rows;
 - approval consumption references exactly one decision;
+- approval decisions cannot be born terminal, and committed decision provenance cannot be rewritten;
 - action attempt reserves a decision according to its reuse policy;
 - mandate use counts changed in the same transaction as an allowed decision;
 - outbox event inserted in the same transaction as its domain transition.

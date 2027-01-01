@@ -83,7 +83,7 @@ Changing a worker health bind to a routable interface does not make the endpoint
 ### API
 
 - `/health/live`: Node.js can serve the probe. It does not claim PostgreSQL is usable.
-- `/health/ready`: PostgreSQL answered within the bounded readiness timeout and migration `014_approval_expiry` is present.
+- `/health/ready`: PostgreSQL answered within the bounded readiness timeout and migration `015_approval_decision_evidence` is present.
 - Supervisors/load balancers route only while readiness succeeds.
 
 ### Action-attempt expiry worker
@@ -238,21 +238,21 @@ If PostgreSQL is unavailable:
 - preserve logs and the last successful backup metadata;
 - restore only into an explicitly disposable `mandate_restore_*` target during a drill.
 
-`docs/DATABASE_RECOVERY.md` is the executable recovery procedure. Current repository recovery proof requires migration 014 and covers snapshot-consistent dump/restore, migration continuity, idempotent API replay, approval authority/deadline state, historical receipt verification, and outbox/dead-letter continuity. A production provider must still supply durable storage, backup scheduling, point-in-time recovery where required, geographic policy, and measured RPO/RTO.
+`docs/DATABASE_RECOVERY.md` is the executable recovery procedure. Current repository recovery proof requires migration 015 and covers snapshot-consistent dump/restore, migration continuity, idempotent API replay, approval authority/deadline state, historical receipt verification, and outbox/dead-letter continuity. A production provider must still supply durable storage, backup scheduling, point-in-time recovery where required, geographic policy, and measured RPO/RTO.
 
 ## 10. Rollout and rollback
 
 Promote one immutable image digest between environments. Before routing traffic:
 
 1. run migrations with the migration identity;
-2. require migration `014_approval_expiry`;
+2. require migration `015_approval_decision_evidence`;
 3. run database-role configuration and require success;
 4. start API, action-attempt expiry, approval-expiry and outbox workers under their restricted identities;
 5. require readiness on every long-running process;
 6. verify metrics collection and paging paths;
 7. inspect initial action-attempt, approval-expiry and outbox backlogs.
 
-Application rollback is permitted only when the previous image is compatible with the already-applied schema. Database migrations are not automatically reversed by a container/image rollback. Never use an older image as an implicit schema downgrade. In particular, once migration 014 is applied and deadline state may be written, do not roll the API/workers back to code that does not understand approval expiry evidence or the approval-expiry database role.
+Application rollback is permitted only when the previous image is compatible with the already-applied schema. Database migrations are not automatically reversed by a container/image rollback. Never use an older image as an implicit schema downgrade. In particular, once migration 015 is applied and decision evidence may be written, do not roll the API back to code that does not understand immutable approval decision evidence. The approval-expiry worker retains its own migration-014 execution contract.
 
 If a migration or role-policy operation fails, stop the rollout. Database-role configuration may deliberately leave runtime identities quiesced after a partial policy failure; correct the cause and rerun the role policy rather than bypassing it.
 

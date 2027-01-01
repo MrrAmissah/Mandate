@@ -11,8 +11,10 @@ import {
   addApproverGroupMember,
   createApprovalAssignment,
   createApproverGroup,
-  createApproverIdentity
+  createApproverIdentity,
+  decideAssignedApproval
 } from '../src/application/approval-operations.js';
+import { recordSecurityEvent } from '../src/application/security-events.js';
 import {
   assertCredentialUsable,
   createApiCredentialRecord,
@@ -22,7 +24,7 @@ import {
 import { createStoredApiKeyAuthenticator } from '../src/auth/authentication.js';
 import { createReceiptSigner } from '../src/crypto/receipt-signer.js';
 import { PostgresSigningKeyRegistry } from '../src/crypto/signing-key-registry.js';
-import { createApprovalRequest } from '../src/domain/approvals.js';
+import { createApprovalRequest, decideApproval } from '../src/domain/approvals.js';
 import { issueReceipt } from '../src/domain/receipts.js';
 import {
   createDatabaseBackup,
@@ -188,7 +190,45 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
         authentication,
         now: fixedNow
       });
-      return { approver, group, approval, assignment };
+      const decided = await decideAssignedApproval({
+        view: transaction,
+        ownership,
+        approval,
+        input: {
+          decision: 'APPROVED',
+          reason: 'Recovery drill reviewed evidence.',
+          evidence: [{
+            type: 'CHANGE',
+            url: 'https://github.com/owner/recovery-proof/pull/1',
+            label: 'Recovery change record',
+            sha256: `sha256:${'d'.repeat(64)}`
+          }]
+        },
+        authentication,
+        decide: decideApproval,
+        now: fixedNow
+      });
+      await recordSecurityEvent({
+        transaction,
+        ownership,
+        authentication,
+        actorType: 'APPROVER',
+        actorId: decided.approver.id,
+        requestId: 'req_recovery_approval_decision',
+        type: 'approval.decided',
+        objectType: 'approval',
+        objectId: approval.id,
+        data: {
+          decision: decided.approval.status,
+          approverId: decided.approver.id,
+          credentialId,
+          assignmentId: assignment.id,
+          decisionReason: decided.approval.decisionReason,
+          evidence: decided.approval.decisionEvidence
+        },
+        now: fixedNow
+      });
+      return { approver, group, approval: decided.approval, assignment };
     });
 
     const decision = {
@@ -334,6 +374,21 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
       group_id: approvalTrustState.group.id
     }]);
 
+    const restoredApprovalDecision = await targetPool.query(
+      `SELECT status, decision_reason, decision_evidence
+         FROM mandate.approvals
+        WHERE tenant_id=$1 AND environment='test' AND id=$2`,
+      [tenantId, approvalTrustState.approval.id]
+    );
+    assert.equal(restoredApprovalDecision.rows[0].status, 'APPROVED');
+    assert.equal(restoredApprovalDecision.rows[0].decision_reason, 'Recovery drill reviewed evidence.');
+    assert.deepEqual(restoredApprovalDecision.rows[0].decision_evidence, [{
+      type: 'CHANGE',
+      url: 'https://github.com/owner/recovery-proof/pull/1',
+      label: 'Recovery change record',
+      sha256: `sha256:${'d'.repeat(64)}`
+    }]);
+
     const restoredReceipt = await targetPool.query(
       `SELECT key_id, algorithm, payload, signature
        FROM mandate.receipts
@@ -370,9 +425,16 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
     if (!targetStore) await targetPool?.end?.().catch(() => {});
     await sourceStore?.close?.().catch(() => {});
     if (!sourceStore) await sourcePool?.end?.().catch(() => {});
-    await adminPool.query(`DROP DATABASE IF EXISTS "${targetDatabase}" WITH (FORCE)`).catch(() => {});
-    await adminPool.query(`DROP DATABASE IF EXISTS "${sourceDatabase}" WITH (FORCE)`).catch(() => {});
-    await adminPool.end();
-    await rm(outputDirectory, { recursive: true, force: true });
+    try {
+      // DROP waits for closing sessions without racing the pools' disconnects.
+      try {
+        await adminPool.query(`DROP DATABASE IF EXISTS "${targetDatabase}"`);
+      } finally {
+        await adminPool.query(`DROP DATABASE IF EXISTS "${sourceDatabase}"`);
+      }
+    } finally {
+      await adminPool.end();
+      await rm(outputDirectory, { recursive: true, force: true });
+    }
   }
 });
