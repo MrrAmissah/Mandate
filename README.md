@@ -1,10 +1,8 @@
-<img src="./assets/mandate-logo.PNG" alt="Mandate-API logo" width="92" align="left" />
+<h1 align="center">
+  <img src="./assets/mandate-raven.png" alt="Mandate-API" width="392" />
+</h1>
 
-# Mandate-API
-
-**Policy-governed authorization for AI agents and automation.**
-
-<br clear="left" />
+<p align="center"><strong>Policy-governed authorization for AI agents and automation.</strong></p>
 
 [![Build](https://img.shields.io/github/actions/workflow/status/MrrAmissah/Mandate/ci.yml?branch=main&label=build)](https://github.com/MrrAmissah/Mandate/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/github/actions/workflow/status/MrrAmissah/Mandate/ci.yml?branch=main&label=tests)](https://github.com/MrrAmissah/Mandate/actions/workflows/ci.yml)
@@ -13,28 +11,41 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![OpenAPI](https://img.shields.io/badge/OpenAPI-v0.10.0-6BA539?logo=openapiinitiative&logoColor=white)
 
-Mandate-API is a provider-independent trust layer for AI agents: delegated authorization, durable approval authority, database-time approval expiry, authority-scoped approver inboxes, single-use execution attempts, and cryptographically signed action receipts.
+Mandate-API checks whether an AI agent can take a specific action. You define the rules, your application enforces the result, and Mandate signs a receipt for the outcome your application reports.
 
-It answers six questions ordinary application authorization does not answer well:
+[Try the demo](#try-the-demo) · [Architecture](#how-mandate-authorizes-an-action) · [API steps](#core-flow) · [OpenAPI](./openapi.yaml) · [Production readiness](#not-production-ready-yet)
 
-1. What may this specific agent do for this task, resource, and time window?
-2. Which durable human approver identities are actually eligible to decide a sensitive request?
-3. Which pending approvals are genuinely actionable by the human identity behind this authenticated credential right now?
-4. When does approval authority actually stop, including after an approval was granted but not yet consumed?
-5. Which caller acquired and completed the one execution opportunity represented by an authorization decision?
-6. What verifiable evidence records the authority, execution, outcome, and any later append-only correction?
+## Try the demo
 
-## Target architecture concept
+An agent can export a weekly report with approval. It cannot delete the report. With Node.js 22 installed, run these commands from the repository root.
 
-> **Directional concept, not a literal map of the current runtime.** The implemented service issues a root receipt only after an `ALLOW` decision has been reserved and its action attempt reaches `COMPLETED`. Audit logs and observability never mint receipts. Rate limiting, broad RBAC/ABAC administration, integration clients, and full dashboards shown below remain future controls unless described as implemented elsewhere in this README.
+```bash
+npm ci --ignore-scripts
+node examples/approval-demo.js
+```
+
+![Local API session showing a denied deletion, approved CSV export, valid signature and rejected modified receipt](./assets/approval-demo.png)
+
+The [example](./examples/approval-demo.js) starts a temporary HTTP server on loopback. It uses separate owner, agent and reviewer credentials, simulates the human decision, and generates a CSV in memory. No external accounts or database are needed.
+
+The last `false` is expected. The demo changes the output hash on a copy of the receipt. Verification detects that the signed data changed. A valid signature authenticates the recorded evidence. It cannot independently prove what happened inside the tool.
+
+## How Mandate authorizes an action
+
+The caller asks Mandate to evaluate an action before invoking a tool. A human approval lets the caller submit the request again with the approval ID. Mandate rechecks the policy and any deadline before returning `ALLOW`.
 
 <p align="center">
-  <img src="./assets/mandate-architecture.png" alt="Conceptual Mandate target architecture showing clients, policy evaluation, approval and deny outcomes, execution evidence, and signed receipts" width="100%" />
+  <img src="./assets/mandate-architecture.png" alt="Authorization flow. DENY stops the request. REQUIRE_APPROVAL returns to policy evaluation after approval. Only ALLOW can be reserved once. A completed attempt is required for a signed receipt." width="100%" />
 </p>
 
-Mandate-API sits between agents and tools. It allows permitted actions, pauses sensitive actions for assigned human approval, blocks prohibited actions, enforces approval deadlines with PostgreSQL time, and records completed execution as independently verifiable evidence. The exact implemented lifecycle is documented in **Core flow** below.
+The caller runs the external tool and submits execution evidence. Only a `COMPLETED` attempt can produce a signed root receipt. A cancelled or expired reservation cannot produce one. [See the API calls in order](#core-flow).
 
-## Current milestone: durable execution, approval authority, deadline enforcement, evidence and operational foundation
+## Implementation status
+
+Mandate supports one decision by an eligible individual or group member. Assigning a group does not require multiple votes. See the [roadmap](./docs/ROADMAP.md) for planned threshold approvals.
+
+<details>
+<summary>Implemented controls and test coverage</summary>
 
 The current platform binds authorization decisions to one execution attempt, terminal evidence, one immutable root receipt, and an optional linear chain of signed correction receipts. Sensitive approval requests are bound to durable approver identities or assignment-time group snapshots instead of caller-supplied human text. The approver-facing inbox derives visibility from the authenticated credential's live approver binding, current assignment, and immutable eligibility snapshot rather than from broad administrative approval-read authority.
 
@@ -97,12 +108,14 @@ Implemented now:
 - a deployment-neutral production-operations contract with initial health/metric alert baselines and rollback/escalation rules;
 - real PostgreSQL restart, isolation, approval-assignment, approval-inbox, approval-expiry/consumption-race, decision-concurrency, attempt, receipt, supersession, outbox, key-rotation, replay, retention, database-role and recovery tests.
 
+</details>
+
 Memory mode remains available for local API experiments. Live API environments require PostgreSQL, explicit scopes, a non-default API key, an explicit persistent key ID, persistent receipt-signing keys, and separately supervised workers where their durable convergence functions are required.
 
 ## Run locally
 
 ```bash
-cp .env.example .env
+npm ci --ignore-scripts
 export MANDATE_API_KEY=local-development-only
 npm test
 npm start
@@ -169,40 +182,12 @@ The committed conformance fixture contains only a public key and signed receipt.
 
 ## Core flow
 
-```text
-Principal defines authority
-          ↓
-Agent proposes an action
-          ↓
-Mandate-API evaluates policy
-          ↓
-ALLOW / DENY / REQUIRE_APPROVAL
-                  ↓
-        approval assigned to one approver
-        or an assignment-time group snapshot
-                  ↓
-     approver inbox derives current authority
-                  ↓
-        authenticated eligible approver decides
-                  ↓
-        before expiresAt? ─────── no ─────→ EXPIRED
-                  ↓ yes
-             APPROVED
-                  ↓
-       consumed before expiresAt?
-          ↓ yes             ↓ no
-        ALLOW             EXPIRED
-          ↓
-Caller reserves the ALLOW decision once
-          ↓
-Tool executes within the reservation window
-          ↓
-Caller completes the attempt with hashes and tool metadata
-          ↓
-Mandate-API signs an immutable v1.1 root receipt
-          ↓ optional correction
-Mandate-API verifies the predecessor and appends a v1.2 successor
-```
+1. **Define authority.** Create a mandate with `POST /v1/mandates` and specify the agent, resources, actions and limits.
+2. **Check policy.** Call `POST /v1/authorize`. Stop on `DENY`. For `ALLOW`, proceed to reservation.
+3. **Resolve a required approval.** On `REQUIRE_APPROVAL`, request approval through `POST /v1/approvals`. An eligible approver decides through `POST /v1/approvals/{id}/decide`. Only after approval, resubmit the same action to `POST /v1/authorize` with `approvalId` and a fresh idempotency key. Wait for `ALLOW` before proceeding.
+4. **Reserve and execute.** Reserve the decision once through `POST /v1/action-attempts`. The caller runs the tool within the reservation window.
+5. **Record the outcome.** Submit the outcome, hashes and tool metadata through `POST /v1/action-attempts/{id}/complete`.
+6. **Request a receipt.** Call `POST /v1/receipts` for the completed attempt. Mandate signs an immutable v1.1 root receipt. For a correction, `POST /v1/receipts/{id}/supersede` verifies the predecessor and appends a v1.2 successor.
 
 A valid API key is not, by itself, approval authority. A decision requires the dedicated scope, an active credential binding to a durable approver identity, an active assignment, membership in that assignment's immutable eligibility snapshot, and an immutable decision audit event carrying the same credential/approver/assignment proof. Group membership added after assignment does not authorize that old request.
 

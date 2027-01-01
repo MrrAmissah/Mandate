@@ -1,13 +1,7 @@
-# Project assets
+# Mandate-API assets
 
-Store Mandate-API brand and documentation assets here.
+- [Raven wordmark](mandate-raven.png) — the primary logo with a compact custom M and Space Grotesk Bold lettering. The white background keeps the black artwork visible in both GitHub themes.
+- [Authorization flow](mandate-architecture.png) — the current path from policy evaluation to a signed root receipt. Keep this in sync with the [API contract](../openapi.yaml) and [core flow](../README.md#core-flow).
+- [Approval demo](approval-demo.png) — terminal output from [the local HTTP example](../examples/approval-demo.js). Capture the full command and all eight checks when refreshing this screenshot.
 
-Recommended filenames:
-
-- `mandate-logo.png` — primary transparent logo for the repository README and documentation
-- `mandate-icon.png` — square icon for favicons, package listings, and application surfaces
-- `architecture-overview.svg` — high-level system diagram
-- `authorization-flow.svg` — mandate evaluation and approval flow
-- `receipt-lifecycle.svg` — action receipt creation and verification flow
-
-Keep source-quality assets where licensing permits, avoid embedding secrets or customer information, and prefer SVG or optimized transparent PNG files for documentation.
+The red ticket represents delegated permission. Keep the proportions of the raven, ticket and lettering intact when resizing.
