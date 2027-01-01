@@ -75,7 +75,7 @@ const TABLE_GRANTS = Object.freeze({
   })
 });
 
-const REQUIRED_MIGRATION = '015_approval_decision_evidence';
+const REQUIRED_MIGRATION = '016_approval_quorum';
 const POLICY_LOCK_NAME = 'mandate:database-role-policy';
 const SESSION_TERMINATION_TIMEOUT_MS = 5_000;
 

@@ -87,4 +87,8 @@ Prefer stable external identifiers or durable HTTPS resource locations plus an o
 
 Decision comment and evidence live on the approval row, while the matching audit event remains in the append-only audit stream. Both are part of the existing recovery-critical dataset.
 
-Current backup/restore verification requires migration `015_approval_decision_evidence` and the real PostgreSQL recovery drill proves a decided approval's comment and evidence survive the same snapshot/restore boundary as approval authority, receipts, signing keys, idempotency and outbox state.
+Current backup/restore verification requires migration `016_approval_quorum` and the real PostgreSQL recovery drill proves a decided approval's comment and evidence survive the same snapshot/restore boundary as approval authority, receipts, signing keys, idempotency and outbox state.
+
+## Fixed approval thresholds
+
+[Quorum policies](./QUORUM.md) require distinct identities and credentials. A partial approval appends one immutable vote and a matching `approval.vote_recorded` event. The response remains `PENDING`. The deciding vote uses `approval.decided`. Replaying an earlier partial vote returns its original response even if the request has since closed.

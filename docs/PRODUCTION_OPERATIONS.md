@@ -83,7 +83,7 @@ Changing a worker health bind to a routable interface does not make the endpoint
 ### API
 
 - `/health/live`: Node.js can serve the probe. It does not claim PostgreSQL is usable.
-- `/health/ready`: PostgreSQL answered within the bounded readiness timeout and migration `015_approval_decision_evidence` is present.
+- `/health/ready`: PostgreSQL answered within the bounded readiness timeout and migration `016_approval_quorum` is present.
 - Supervisors/load balancers route only while readiness succeeds.
 
 ### Action-attempt expiry worker
@@ -238,14 +238,14 @@ If PostgreSQL is unavailable:
 - preserve logs and the last successful backup metadata;
 - restore only into an explicitly disposable `mandate_restore_*` target during a drill.
 
-`docs/DATABASE_RECOVERY.md` is the executable recovery procedure. Current repository recovery proof requires migration 015 and covers snapshot-consistent dump/restore, migration continuity, idempotent API replay, approval authority/deadline state, historical receipt verification, and outbox/dead-letter continuity. A production provider must still supply durable storage, backup scheduling, point-in-time recovery where required, geographic policy, and measured RPO/RTO.
+`docs/DATABASE_RECOVERY.md` is the executable recovery procedure. Current repository recovery proof requires migration 016 and covers snapshot-consistent dump/restore, migration continuity, idempotent API replay, approval authority/deadline state, historical receipt verification, and outbox/dead-letter continuity. A production provider must still supply durable storage, backup scheduling, point-in-time recovery where required, geographic policy, and measured RPO/RTO.
 
 ## 10. Rollout and rollback
 
 Promote one immutable image digest between environments. Before routing traffic:
 
 1. run migrations with the migration identity;
-2. require migration `015_approval_decision_evidence`;
+2. require migration `016_approval_quorum`;
 3. run database-role configuration and require success;
 4. start API, action-attempt expiry, approval-expiry and outbox workers under their restricted identities;
 5. require readiness on every long-running process;

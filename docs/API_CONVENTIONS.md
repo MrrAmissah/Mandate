@@ -12,7 +12,7 @@ http://localhost:8787/v1
 
 The major version is encoded in the path. Compatible additions may ship within v1. Breaking field removals, semantic changes, or state-machine changes require an explicit contract review and version change.
 
-The current OpenAPI contract revision is v0.11.0. That document revision is not the same thing as the `/v1` HTTP major version.
+The current OpenAPI contract revision is v0.12.0. That document revision is not the same thing as the `/v1` HTTP major version.
 
 ## 2. Content type
 
@@ -283,4 +283,4 @@ Deprecated fields and endpoints should include migration guidance and an announc
 
 Migration 011 is such a boundary for approval decisions: pre-existing free-text `decided_by` history remains readable for compatibility, but new terminal decisions require authenticated durable approver evidence and cannot use caller-supplied text as authority.
 
-Migration 013 is an operational contract boundary for the inbox read path. Migration 014 makes approval deadlines durable, adds the bounded expiry index and immutable expiry evidence, and prevents post-deadline decision/cancel/reassign/consume commits. Migration 015 is the current API production-readiness boundary because it additionally makes decision comment/evidence canonical and immutable. API readiness fails closed until migration 015 is registered.
+Migration 013 is an operational contract boundary for the inbox read path. Migration 014 makes approval deadlines durable, adds the bounded expiry index and immutable expiry evidence, and prevents post-deadline decision/cancel/reassign/consume commits. Migration 015 makes decision evidence immutable. API readiness requires migration 016 for [quorum policies](./QUORUM.md) and vote history.

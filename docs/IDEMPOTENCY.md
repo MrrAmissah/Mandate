@@ -118,3 +118,7 @@ The command:
 - deletes no mandate, decision, approval, attempt, receipt, audit, or outbox data.
 
 After the batch budget is spent, two index-aligned samples—expired rows and deletion-eligible rows—are each capped at the configured batch limit. `limitReached` is derived from the bounded eligible sample rather than an unbounded full-table count. The next scheduled run can continue without weakening replay semantics.
+
+## Fixed approval thresholds
+
+[Quorum policies](./QUORUM.md) require distinct identities and credentials. A partial approval appends one immutable vote and a matching `approval.vote_recorded` event. The response remains `PENDING`. The deciding vote uses `approval.decided`. Replaying an earlier partial vote returns its original response even if the request has since closed.

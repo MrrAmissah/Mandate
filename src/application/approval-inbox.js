@@ -46,7 +46,7 @@ export function parseApprovalInboxState(value) {
   return state;
 }
 
-function inboxItem({ approval, assignment, approver, now }) {
+function inboxItem({ approval, assignment, approver, authentication, now }) {
   const expiry = approval.expiresAt ? Date.parse(approval.expiresAt) : null;
   const observed = now instanceof Date ? now.getTime() : Date.parse(now);
   const pending = approval.status === 'PENDING';
@@ -61,7 +61,10 @@ function inboxItem({ approval, assignment, approver, now }) {
     status: approval.status,
     requestedAt: approval.requestedAt,
     expiresAt: approval.expiresAt,
-    actionable: pending && !overdue,
+    actionable: pending && !overdue && !approval.votes?.some(v => v.approverId === approver.id || v.credentialId === authentication.credentialId),
+    ...(approval.approvalPolicy && {
+      requiredApprovals: approval.approvalPolicy.requiredApprovals, approvalsReceived: approval.votes.length
+    }),
     overdue,
     assignment: Object.freeze({
       id: assignment.id,
@@ -89,6 +92,9 @@ function inboxItemFromRow(row) {
     requestedAt: timestamp(row.requested_at),
     expiresAt: timestamp(row.expires_at),
     actionable: row.actionable === true,
+    ...(row.required_approvals && {
+      requiredApprovals: row.required_approvals, approvalsReceived: row.approvals_received
+    }),
     overdue: row.overdue === true,
     assignment: Object.freeze({
       id: row.assignment_id,
@@ -141,7 +147,9 @@ export async function listApprovalInbox({
               assignment.assigned_at AS assignment_assigned_at,
               identity.id AS approver_id,
               identity.display_name AS approver_display_name,
-              (approval.status='PENDING' AND (approval.expires_at IS NULL OR approval.expires_at > observed.now_at)) AS actionable,
+              (approval.approval_policy->>'requiredApprovals')::int AS required_approvals,
+              jsonb_array_length(approval.votes) AS approvals_received,
+              (approval.status='PENDING' AND NOT voted.already AND (approval.expires_at IS NULL OR approval.expires_at > observed.now_at)) AS actionable,
               (approval.status='PENDING' AND approval.expires_at IS NOT NULL AND approval.expires_at <= observed.now_at) AS overdue
        FROM mandate.approver_credential_bindings binding
        JOIN mandate.approver_identities identity
@@ -161,12 +169,16 @@ export async function listApprovalInbox({
         AND approval.environment=assignment.environment
         AND approval.id=assignment.approval_id
        CROSS JOIN observed
+       CROSS JOIN LATERAL (
+         SELECT approval.votes @> jsonb_build_array(jsonb_build_object('approverId',identity.id))
+             OR approval.votes @> jsonb_build_array(jsonb_build_object('credentialId',binding.credential_id)) AS already
+       ) voted
        WHERE binding.tenant_id=$1 AND binding.environment=$2 AND binding.credential_id=$3
          AND binding.status='ACTIVE' AND identity.status='ACTIVE'
          AND identity.id=$4
          AND assignment.status='ACTIVE'
          AND approval.status='PENDING'
-         AND ($5='PENDING' OR approval.expires_at IS NULL OR approval.expires_at > observed.now_at)
+         AND ($5='PENDING' OR (NOT voted.already AND (approval.expires_at IS NULL OR approval.expires_at > observed.now_at)))
          AND ($6::timestamptz IS NULL
            OR approval.requested_at > $6::timestamptz
            OR (approval.requested_at = $6::timestamptz AND approval.id > $7))
@@ -199,7 +211,7 @@ export async function listApprovalInbox({
     if (!key.startsWith(prefix) || assignment.status !== 'ACTIVE' || !eligibleAssignments.has(assignment.id)) continue;
     const approval = await view.get('approvals', ownership, assignment.approvalId);
     if (!approval || approval.status !== 'PENDING') continue;
-    const item = inboxItem({ approval, assignment, approver, now });
+    const item = inboxItem({ approval, assignment, approver, authentication, now });
     if (state === 'ACTIONABLE' && !item.actionable) continue;
     if (cursor && (
       item.requestedAt < cursor.at
@@ -229,7 +241,9 @@ export async function getApprovalInboxItem({ view, ownership, authentication, ap
               assignment.assigned_at AS assignment_assigned_at,
               identity.id AS approver_id,
               identity.display_name AS approver_display_name,
-              (approval.status='PENDING' AND (approval.expires_at IS NULL OR approval.expires_at > observed.now_at)) AS actionable,
+              (approval.approval_policy->>'requiredApprovals')::int AS required_approvals,
+              jsonb_array_length(approval.votes) AS approvals_received,
+              (approval.status='PENDING' AND NOT voted.already AND (approval.expires_at IS NULL OR approval.expires_at > observed.now_at)) AS actionable,
               (approval.status='PENDING' AND approval.expires_at IS NOT NULL AND approval.expires_at <= observed.now_at) AS overdue
        FROM mandate.approver_credential_bindings binding
        JOIN mandate.approver_identities identity
@@ -249,6 +263,10 @@ export async function getApprovalInboxItem({ view, ownership, authentication, ap
         AND approval.environment=assignment.environment
         AND approval.id=assignment.approval_id
        CROSS JOIN observed
+       CROSS JOIN LATERAL (
+         SELECT approval.votes @> jsonb_build_array(jsonb_build_object('approverId',identity.id))
+             OR approval.votes @> jsonb_build_array(jsonb_build_object('credentialId',binding.credential_id)) AS already
+       ) voted
        WHERE binding.tenant_id=$1 AND binding.environment=$2 AND binding.credential_id=$3
          AND binding.status='ACTIVE' AND identity.status='ACTIVE'
          AND identity.id=$4
@@ -286,5 +304,5 @@ export async function getApprovalInboxItem({ view, ownership, authentication, ap
   if (!approval || approval.status !== 'PENDING') {
     throw new DomainError('APPROVAL_INBOX_ITEM_NOT_FOUND', 'The approval inbox item does not exist.', 404);
   }
-  return inboxItem({ approval, assignment, approver, now });
+  return inboxItem({ approval, assignment, approver, authentication, now });
 }

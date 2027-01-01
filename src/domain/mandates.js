@@ -1,3 +1,4 @@
+import { normalizeApprovalPolicy } from './approval-policy.js';
 import { randomUUID } from 'node:crypto';
 import { DomainError } from './errors.js';
 import { assertObject, optionalIsoDate, requiredString, stringArray } from './validate.js';
@@ -22,7 +23,9 @@ export function createMandate(input, now = new Date()) {
     'approvalRequiredActions'
   );
 
+  const policy = normalizeApprovalPolicy(input.approvalPolicy, approvalRequiredActions);
   return {
+    ...(policy && { approvalPolicy: policy }),
     id: `mnd_${randomUUID()}`,
     status: 'ACTIVE',
     principalId: requiredString(input.principalId, 'principalId'),

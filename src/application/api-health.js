@@ -1,4 +1,4 @@
-const REQUIRED_MIGRATION = '015_approval_decision_evidence';
+const REQUIRED_MIGRATION = '016_approval_quorum';
 
 function integer(value, fallback, { name, minimum, maximum }) {
   const parsed = value === undefined ? fallback : Number(value);

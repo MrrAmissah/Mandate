@@ -1,3 +1,4 @@
+import { publicApproval } from './domain/approval-policy.js';
 import { createStaticApiKeyAuthenticator, API_SCOPES, ownershipFrom, requireScope } from './auth/authentication.js';
 import { recordSecurityEvent } from './application/security-events.js';
 import { createMandate, revokeMandate } from './domain/mandates.js';
@@ -150,6 +151,7 @@ export function createApp({ store, signer, apiKey, authenticator, now = () => ne
           execute: async (transaction) => {
             const mandate = await transaction.get('mandates', ownership, body.mandateId);
             if (!mandate) throw new DomainError('MANDATE_NOT_FOUND', 'The mandate does not exist.', 404);
+            if (mandate.approvalPolicy) throw new DomainError('APPROVAL_POLICY_MISMATCH', 'Use the assigned approval runtime.', 409);
             const created = await transaction.save('approvals', ownership, createApprovalRequest(body, now()));
             await recordSecurityEvent({
               transaction,
@@ -170,7 +172,8 @@ export function createApp({ store, signer, apiKey, authenticator, now = () => ne
 
       if (method === 'GET' && url.pathname === '/v1/approvals') {
         requireScope(authentication, API_SCOPES.APPROVALS_READ);
-        return respond(200, await listResponse(store, ownership, 'approvals', url, 'requestedAt'));
+        const page = await listResponse(store, ownership, 'approvals', url, 'requestedAt');
+        return respond(200, { ...page, data: page.data.map(publicApproval) });
       }
 
       params = routeMatch(url.pathname, '/v1/approvals/:id');
@@ -178,7 +181,7 @@ export function createApp({ store, signer, apiKey, authenticator, now = () => ne
         requireScope(authentication, API_SCOPES.APPROVALS_READ);
         const approval = await store.get('approvals', ownership, params.id);
         if (!approval) throw new DomainError('APPROVAL_NOT_FOUND', 'The approval request does not exist.', 404);
-        return respond(200, approval);
+        return respond(200, publicApproval(approval));
       }
 
       params = routeMatch(url.pathname, '/v1/approvals/:id/decide');
@@ -194,6 +197,7 @@ export function createApp({ store, signer, apiKey, authenticator, now = () => ne
           execute: async (transaction) => {
             const approval = await transaction.get('approvals', ownership, params.id);
             if (!approval) throw new DomainError('APPROVAL_NOT_FOUND', 'The approval request does not exist.', 404);
+            if (approval.approvalPolicy) throw new DomainError('APPROVAL_POLICY_MISMATCH', 'Use the assigned approval runtime.', 409);
             const result = await transaction.save('approvals', ownership, decideApproval(approval, body, now()));
             await recordSecurityEvent({
               transaction,

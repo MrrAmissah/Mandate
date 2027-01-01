@@ -1,3 +1,4 @@
+import { checkElectorate, recordVote } from '../domain/approval-policy.js';
 import { randomUUID } from 'node:crypto';
 import { DomainError } from '../domain/errors.js';
 import { assertObject, requiredString } from '../domain/validate.js';
@@ -513,7 +514,7 @@ async function insertAssignment(view, ownership, assignment, eligibleApproverIds
 }
 
 export async function createApprovalAssignment({
-  view, ownership, approvalId, assignment: rawAssignment, authentication, now = new Date()
+  view, ownership, approvalId, approvalPolicy, assignment: rawAssignment, authentication, now = new Date()
 }) {
   const source = assignmentInput(rawAssignment);
   const eligibleApproverIds = await eligibleApproversForSource(view, ownership, source);
@@ -529,6 +530,7 @@ export async function createApprovalAssignment({
     endReason: null,
     version: 0
   };
+  if (approvalPolicy) checkElectorate(approvalPolicy, { ...assignment, eligibleApproverIds });
   await insertAssignment(view, ownership, assignment, eligibleApproverIds);
   return Object.freeze({ ...assignment, eligibleApproverIds: Object.freeze([...eligibleApproverIds]) });
 }
@@ -593,6 +595,7 @@ export async function reassignApproval({ view, ownership, approval, input, authe
   if (approval.expiresAt && now.getTime() >= Date.parse(approval.expiresAt)) {
     throw new DomainError('APPROVAL_EXPIRED', 'This approval request has expired.', 409);
   }
+  if (approval.approvalPolicy) throw new DomainError('APPROVAL_POLICY_MISMATCH', 'A fixed electorate cannot be reassigned.', 409);
   const previous = await getActiveApprovalAssignment(view, ownership, approval.id, { lock: true });
   if (!previous) throw new DomainError('APPROVAL_UNASSIGNED', 'The approval has no active assignment.', 409);
   const reason = optionalReason(input.reason) ?? 'Approval reassigned';
@@ -645,6 +648,9 @@ export async function decideAssignedApproval({
   view, ownership, approval, input, authentication, decide, now = new Date()
 }) {
   assertObject(input);
+  if (['votes', 'approvalPolicy', 'requiredApprovals', 'approverId', 'credentialId'].some(field => Object.hasOwn(input, field))) {
+    throw new DomainError('INVALID_REQUEST', 'Vote authority is server-derived.');
+  }
   if (Object.hasOwn(input, 'decidedBy')) {
     throw new DomainError('INVALID_REQUEST', 'decidedBy is server-derived and must not be supplied by the caller.');
   }
@@ -655,13 +661,17 @@ export async function decideAssignedApproval({
   if (!assignment.eligibleApproverIds.includes(approver.id)) {
     throw new DomainError('APPROVER_NOT_ELIGIBLE', 'The authenticated approver is not eligible for this approval assignment.', 403);
   }
-  const decided = Object.freeze({
+  const candidate = Object.freeze({
     ...decide(approval, { ...input, decidedBy: approver.id }, now),
     decidedByApproverId: approver.id
   });
+  const decided = approval.approvalPolicy
+    ? recordVote(approval, candidate, assignment, authentication.credentialId)
+    : candidate;
   await view.save('approvals', ownership, decided);
   return Object.freeze({
     approval: decided,
+    candidate,
     approver,
     assignment
   });
@@ -674,6 +684,11 @@ export async function assertDecisionReplay(view, ownership, credentialId, approv
   const forbidden = () => new DomainError(
     'APPROVAL_REPLAY_FORBIDDEN', 'Only the original active deciding credential may replay this decision.', 403
   );
+  if (approval.approvalPolicy) {
+    const vote = approval.votes.at(-1);
+    if (!actor || vote?.approverId !== actor.id || vote.credentialId !== credentialId) throw forbidden();
+    return;
+  }
   if (!actor || actor.id !== approval.decidedByApproverId) throw forbidden();
   if (isPostgres(view)) {
     const result = await view.queryable.query(

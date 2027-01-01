@@ -15,7 +15,8 @@ const MIGRATIONS = Object.freeze([
   { version: '012_approval_decision_credential_evidence', file: new URL('../../migrations/012_approval_decision_credential_evidence.up.sql', import.meta.url) },
   { version: '013_approval_inbox_indexes', file: new URL('../../migrations/013_approval_inbox_indexes.up.sql', import.meta.url) },
   { version: '014_approval_expiry', file: new URL('../../migrations/014_approval_expiry.up.sql', import.meta.url) },
-  { version: '015_approval_decision_evidence', file: new URL('../../migrations/015_approval_decision_evidence.up.sql', import.meta.url) }
+  { version: '015_approval_decision_evidence', file: new URL('../../migrations/015_approval_decision_evidence.up.sql', import.meta.url) },
+  { version: '016_approval_quorum', file: new URL('../../migrations/016_approval_quorum.up.sql', import.meta.url) }
 ]);
 
 const MIGRATION_LOCK = 'mandate:migrations';

@@ -9,7 +9,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-3f3f46)](./LICENSE)
 ![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
-![OpenAPI](https://img.shields.io/badge/OpenAPI-v0.11.0-6BA539?logo=openapiinitiative&logoColor=white)
+![OpenAPI](https://img.shields.io/badge/OpenAPI-v0.12.0-6BA539?logo=openapiinitiative&logoColor=white)
 
 Mandate-API checks whether an AI agent can take a specific action. You define the rules, your application enforces the result, and Mandate signs a receipt for the outcome your application reports.
 
@@ -32,17 +32,17 @@ The last `false` is expected. The demo changes the output hash on a copy of the 
 
 ## How Mandate authorizes an action
 
-The caller asks Mandate to evaluate an action before invoking a tool. A human approval lets the caller submit the request again with the approval ID. Mandate rechecks the policy and any deadline before returning `ALLOW`.
+The caller asks Mandate to evaluate an action before invoking a tool. When approval is required, wait for the request to reach `APPROVED` before submitting the action again with the approval ID. Mandate rechecks the policy and any deadline before returning `ALLOW`.
 
 <p align="center">
-  <img src="./assets/mandate-architecture.png" alt="Authorization flow. DENY stops the request. REQUIRE_APPROVAL returns to policy evaluation after approval. Only ALLOW can be reserved once. A completed attempt is required for a signed receipt." width="100%" />
+  <img src="./assets/authorization-flow-v2.png" alt="Authorization flow. DENY stops the request. In a two-of-three review, one approval leaves the request pending, a rejection stops it, and two approvals let the caller resubmit for policy evaluation. Only ALLOW can be reserved once. A completed attempt is required for a signed receipt." width="100%" />
 </p>
 
 The caller runs the external tool and submits execution evidence. Only a `COMPLETED` attempt can produce a signed root receipt. A cancelled or expired reservation cannot produce one. [See the API calls in order](#core-flow).
 
 ## Implementation status
 
-Mandate supports one decision by an eligible individual or group member. Assigning a group does not require multiple votes. See the [roadmap](./docs/ROADMAP.md) for planned threshold approvals.
+An assigned reviewer can approve alone by default. A mandate can also require [multiple approvals](./docs/QUORUM.md) from a fixed group. For a two-of-three policy, the first approval leaves the request pending and the second approves it. A rejection while pending stops the request.
 
 <details>
 <summary>Implemented controls and test coverage</summary>
@@ -106,7 +106,7 @@ Implemented now:
 - cross-worker database-role tests proving the two expiry workers cannot mutate each other's domain tables;
 - a non-root/read-only production image and deployment-neutral Compose topology with health checks, restart/shutdown rules, CPU/memory/PID/log bounds and private worker operations surfaces;
 - snapshot-consistent PostgreSQL backup/restore tooling with SHA-256 manifests and disposable restore targets;
-- recovery-critical verification requiring migration `015_approval_decision_evidence` and preserving approval authority, immutable decision comment/evidence, and deadline evidence alongside receipts, keys and outbox state;
+- recovery-critical verification requiring migration `016_approval_quorum` and preserving approval authority, immutable decision comment/evidence, and deadline evidence alongside receipts, keys and outbox state;
 - a real PostgreSQL recovery drill proving migration continuity, idempotent API replay, approval-authority continuity, historical receipt/key verification and outbox/dead-letter continuity;
 - a deployment-neutral production-operations contract with initial health/metric alert baselines and rollback/escalation rules;
 - real PostgreSQL restart, isolation, approval-assignment, approval-inbox, approval-expiry/consumption-race, decision-concurrency, attempt, receipt, supersession, outbox, key-rotation, replay, retention, database-role and recovery tests.
@@ -195,7 +195,7 @@ The committed conformance fixture contains only a public key and signed receipt.
 
 1. **Define authority.** Create a mandate with `POST /v1/mandates` and specify the agent, resources, actions and limits.
 2. **Check policy.** Call `POST /v1/authorize`. Stop on `DENY`. For `ALLOW`, proceed to reservation.
-3. **Resolve a required approval.** On `REQUIRE_APPROVAL`, request approval through `POST /v1/approvals`. An eligible approver decides through `POST /v1/approvals/{id}/decide`. Only after approval, resubmit the same action to `POST /v1/authorize` with `approvalId` and a fresh idempotency key. Wait for `ALLOW` before proceeding.
+3. **Resolve a required approval.** On `REQUIRE_APPROVAL`, request approval through `POST /v1/approvals`. Eligible reviewers vote through `POST /v1/approvals/{id}/decide`. Wait while the request is `PENDING`, even after a positive vote. Stop on rejection or expiry. Once the approval threshold is met, resubmit the same action to `POST /v1/authorize` with `approvalId` and a fresh idempotency key. Wait for `ALLOW` before proceeding.
 4. **Reserve and execute.** Reserve the decision once through `POST /v1/action-attempts`. The caller runs the tool within the reservation window.
 5. **Record the outcome.** Submit the outcome, hashes and tool metadata through `POST /v1/action-attempts/{id}/complete`.
 6. **Request a receipt.** Call `POST /v1/receipts` for the completed attempt. Mandate signs an immutable v1.1 root receipt. For a correction, `POST /v1/receipts/{id}/supersede` verifies the predecessor and appends a v1.2 successor.
@@ -269,12 +269,13 @@ Unused action-attempt reservations are independently materialized as `EXPIRED` b
 
 Approval expiry itself has no public mutation endpoint. It is an internal, database-authoritative convergence process.
 
-See [`openapi.yaml`](./openapi.yaml) for the stable v0.11.0 contract.
+See [`openapi.yaml`](./openapi.yaml) for the stable v0.12.0 contract.
 
 ## Documentation
 
 - [Product blueprint](./docs/PRODUCT_BLUEPRINT.md)
 - [API conventions](./docs/API_CONVENTIONS.md)
+- [Multi-party approval](./docs/QUORUM.md)
 - [Approval decision evidence](./docs/APPROVAL_EVIDENCE.md)
 - [Action attempts and receipts](./docs/ACTION_ATTEMPTS.md)
 - [Action-attempt expiry process](./docs/ACTION_ATTEMPT_EXPIRY.md)
@@ -336,9 +337,9 @@ See [`openapi.yaml`](./openapi.yaml) for the stable v0.11.0 contract.
 - Idempotency cleanup cannot shorten the seven-day replay floor or cross tenant/environment scope.
 - Runtime and worker database identities cannot migrate, own schema objects, inherit broad roles, or silently gain default grants.
 - Dead letters are never automatically replayed or reset in place.
-- Recovery verification requires migration `015_approval_decision_evidence` and exact migration/trust-state continuity before a backup is accepted as a proven restore artifact.
-- API readiness requires migration `015_approval_decision_evidence`, which also implies the migration-013 inbox indexes and migration-014 database-time deadline enforcement are present.
+- Recovery verification requires migration `016_approval_quorum` and exact migration/trust-state continuity before a backup is accepted as a proven restore artifact.
+- API readiness requires migration `016_approval_quorum`, which also implies the migration-013 inbox indexes and migration-014 database-time deadline enforcement are present.
 
 ## Not production-ready yet
 
-The repository now has durable PostgreSQL state, durable single-approver/group assignment authority, an authority-scoped approver inbox, database-time approval expiry, separate least-privilege expiry workers, controlled dead-letter operations, snapshot-consistent recovery proof and a deployment-neutral supervision baseline. It is still **not ready for consequential autonomous production use** until the chosen deployment supplies and proves the remaining external controls: TLS termination and firewall/trusted-proxy policy, paging and centralized logs/SIEM, production backup scheduling/PITR with measured RPO/RTO, HA/failover where required, an approved live dead-letter replay process, an externally reviewed real delivery handler, container vulnerability/SBOM/provenance controls, and the later multi-party approval, integration, SDK and enterprise work described in the roadmap.
+The repository now has durable PostgreSQL state, durable single-approver/group assignment authority, an authority-scoped approver inbox, database-time approval expiry, separate least-privilege expiry workers, controlled dead-letter operations, snapshot-consistent recovery proof and a deployment-neutral supervision baseline. It is still **not ready for consequential autonomous production use** until the chosen deployment supplies and proves the remaining external controls: TLS termination and firewall/trusted-proxy policy, paging and centralized logs/SIEM, production backup scheduling/PITR with measured RPO/RTO, HA/failover where required, an approved live dead-letter replay process, an externally reviewed real delivery handler, container vulnerability/SBOM/provenance controls, and the later integration, SDK and enterprise work described in the roadmap.

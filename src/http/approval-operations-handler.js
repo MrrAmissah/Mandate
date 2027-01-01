@@ -1,3 +1,4 @@
+import { publicApproval } from '../domain/approval-policy.js';
 import { recordSecurityEvent } from '../application/security-events.js';
 import {
   addApproverGroupMember,
@@ -315,7 +316,11 @@ export function createApprovalOperationsHandler(runtime, fallback) {
       if (method === 'POST' && url.pathname === '/v1/approvals') {
         requireScope(authentication, API_SCOPES.APPROVALS_WRITE);
         const body = await readJson(request);
-        if (!body.assignment) throw new DomainError('APPROVAL_ASSIGNMENT_REQUIRED', 'An approval assignment is required.');
+        if (body && [body, body.assignment].some(part => part &&
+          ['approvalPolicy', 'requiredApprovals', 'approverIds', 'votes'].some(field => Object.hasOwn(part, field)))) {
+          throw new DomainError('INVALID_REQUEST', 'Only the mandate defines approval policy.');
+        }
+        if (!body?.assignment) throw new DomainError('APPROVAL_ASSIGNMENT_REQUIRED', 'An approval assignment is required.');
         const result = await idempotentMutation({
           runtime,
           ownership,
@@ -325,11 +330,20 @@ export function createApprovalOperationsHandler(runtime, fallback) {
           execute: async (transaction) => {
             const mandate = await transaction.get('mandates', ownership, body.mandateId);
             if (!mandate) throw new DomainError('MANDATE_NOT_FOUND', 'The mandate does not exist.', 404);
-            const approval = await transaction.save('approvals', ownership, createApprovalRequest(body, new Date()));
+            const request = createApprovalRequest(body, new Date());
+            if (mandate.approvalPolicy) {
+              if (!request.expiresAt || request.agentId !== mandate.agentId) {
+                throw new DomainError('INVALID_REQUEST', 'A quorum requires the mandate agent and an explicit deadline.');
+              }
+              request.approvalPolicy = mandate.approvalPolicy;
+              request.votes = [];
+            }
+            const approval = await transaction.save('approvals', ownership, request);
             const assignment = await createApprovalAssignment({
               view: transaction,
               ownership,
               approvalId: approval.id,
+              approvalPolicy: approval.approvalPolicy,
               assignment: body.assignment,
               authentication,
               now: new Date()
@@ -349,7 +363,7 @@ export function createApprovalOperationsHandler(runtime, fallback) {
                 assignmentSourceId: assignment.sourceId
               }
             });
-            return { ...approval, assignment };
+            return { ...publicApproval(approval), assignment };
           }
         });
         return respond(201, result);
@@ -387,23 +401,23 @@ export function createApprovalOperationsHandler(runtime, fallback) {
               actorType: 'APPROVER',
               actorId: decided.approver.id,
               requestId,
-              type: 'approval.decided',
+              type: decided.approval.status === 'PENDING' ? 'approval.vote_recorded' : 'approval.decided',
               objectType: 'approval',
               objectId: params.id,
               data: {
-                decision: decided.approval.status,
+                decision: decided.candidate.status,
                 approverId: decided.approver.id,
                 credentialId: authentication.credentialId,
                 assignmentId: decided.assignment.id,
-                decisionReason: decided.approval.decisionReason,
-                evidence: decided.approval.decisionEvidence
+                decisionReason: decided.candidate.decisionReason,
+                evidence: decided.candidate.decisionEvidence
               },
               now: decisionNow
             });
             return decided.approval;
           }
         });
-        return respond(200, result);
+        return respond(200, publicApproval(result));
       }
 
       params = routeMatch(url.pathname, '/v1/approvals/:id/reassign');
@@ -469,7 +483,7 @@ export function createApprovalOperationsHandler(runtime, fallback) {
               objectId: params.id,
               data: { reason: cancelled.cancellationReason }
             });
-            return cancelled;
+            return publicApproval(cancelled);
           }
         });
         return respond(200, result);

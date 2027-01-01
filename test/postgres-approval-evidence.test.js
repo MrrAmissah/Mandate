@@ -390,6 +390,7 @@ integration('approval evidence migration downgrades and reapplies in a disposabl
     );
     assert.equal(before.rowCount, 1);
 
+    await pool.query(await readFile(new URL('../migrations/016_approval_quorum.down.sql', import.meta.url), 'utf8'));
     const downSql = await readFile(
       new URL('../migrations/015_approval_decision_evidence.down.sql', import.meta.url),
       'utf8'
@@ -416,7 +417,7 @@ integration('approval evidence migration downgrades and reapplies in a disposabl
     assert.deepEqual(triggerEventsAfterDown.rows.map((row) => row.event_manipulation), ['UPDATE']);
 
     const reapplied = await applyMigrations(pool, { logger: { log() {} } });
-    assert.deepEqual(reapplied.applied, ['015_approval_decision_evidence']);
+    assert.deepEqual(reapplied.applied, ['015_approval_decision_evidence', '016_approval_quorum']);
     const afterReapply = await pool.query(
       `SELECT 1 FROM information_schema.columns
         WHERE table_schema='mandate' AND table_name='approvals' AND column_name='decision_evidence'`

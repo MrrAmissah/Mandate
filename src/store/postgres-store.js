@@ -75,6 +75,7 @@ function mandateFromRow(row) {
     allowedActions: row.allowed_actions,
     deniedActions: row.denied_actions,
     approvalRequiredActions: row.approval_required_actions,
+    ...(row.approval_policy && { approvalPolicy: row.approval_policy }),
     constraints: row.constraints,
     validFrom: timestamp(row.valid_from),
     validUntil: timestamp(row.valid_until),
@@ -97,6 +98,7 @@ function approvalFromRow(row) {
     summary: row.summary,
     status: row.status,
     requestedAt: timestamp(row.requested_at),
+    ...(row.approval_policy && { approvalPolicy: row.approval_policy, votes: row.votes }),
     expiresAt: timestamp(row.expires_at),
     decidedAt: timestamp(row.decided_at),
     decidedBy: row.decided_by,
@@ -272,8 +274,8 @@ class PostgresView {
           `INSERT INTO mandate.mandates
             (tenant_id, environment, id, status, principal_id, agent_id, purpose, resources,
              allowed_actions, denied_actions, approval_required_actions, constraints, valid_from,
-             valid_until, max_uses, uses, version, created_at, revoked_at, revocation_reason)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,$17,$18,$19)
+             valid_until, max_uses, uses, version, created_at, revoked_at, revocation_reason, approval_policy)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,$17,$18,$19,$20)
            ON CONFLICT (tenant_id, environment, id) DO UPDATE SET
              status = EXCLUDED.status, resources = EXCLUDED.resources,
              allowed_actions = EXCLUDED.allowed_actions, denied_actions = EXCLUDED.denied_actions,
@@ -286,7 +288,7 @@ class PostgresView {
             entity.agentId, entity.purpose, json(entity.resources), json(entity.allowedActions),
             json(entity.deniedActions), json(entity.approvalRequiredActions), json(entity.constraints),
             entity.validFrom, entity.validUntil, entity.maxUses, entity.uses, entity.createdAt,
-            entity.revokedAt, entity.revocationReason]
+            entity.revokedAt, entity.revocationReason, entity.approvalPolicy ?? null]
         );
         break;
       case 'approvals': {
@@ -303,6 +305,7 @@ class PostgresView {
                   expiration_request_id = $12,
                   consumed_at = $13,
                   consumed_by_decision_id = $14,
+                  votes = $15,
                   version = mandate.approvals.version + 1
             WHERE tenant_id = $1 AND environment = $2 AND id = $3`,
           [
@@ -310,7 +313,7 @@ class PostgresView {
             entity.decidedAt, entity.decidedBy, entity.decisionReason,
             json(entity.decisionEvidence ?? []), entity.decidedByApproverId ?? null,
             entity.expiredAt ?? null, entity.expirationReason ?? null, entity.expirationRequestId ?? null,
-            entity.consumedAt, entity.consumedByDecisionId
+            entity.consumedAt, entity.consumedByDecisionId, json(entity.votes ?? [])
           ]
         );
         if (update.rowCount === 0) {
@@ -319,15 +322,15 @@ class PostgresView {
               (tenant_id, environment, id, mandate_id, agent_id, action, resource, summary, status,
                requested_at, expires_at, decided_at, decided_by, decision_reason, decision_evidence,
                decided_by_approver_id, expired_at, expiration_reason, expiration_request_id,
-               consumed_at, consumed_by_decision_id, version)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,0)`,
+               consumed_at, consumed_by_decision_id, version, approval_policy)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,0,$22)`,
             [
               scope.tenantId, scope.environment, entity.id, entity.mandateId, entity.agentId,
               entity.action, entity.resource, entity.summary, entity.status, entity.requestedAt,
               entity.expiresAt, entity.decidedAt, entity.decidedBy, entity.decisionReason,
               json(entity.decisionEvidence ?? []), entity.decidedByApproverId ?? null,
               entity.expiredAt ?? null, entity.expirationReason ?? null, entity.expirationRequestId ?? null,
-              entity.consumedAt, entity.consumedByDecisionId
+              entity.consumedAt, entity.consumedByDecisionId, entity.approvalPolicy ?? null
             ]
           );
         }

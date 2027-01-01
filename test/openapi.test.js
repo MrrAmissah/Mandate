@@ -10,7 +10,7 @@ async function contract() {
 
 test('stable OpenAPI publishes the current execution, approval-assignment, inbox, expiry, and evidence contract', async () => {
   const yaml = await contract();
-  assert.match(yaml, /version: 0\.11\.0/);
+  assert.match(yaml, /version: 0\.12\.0/);
   for (const route of [
     '/v1/mandates:',
     '/v1/approver-identities:',

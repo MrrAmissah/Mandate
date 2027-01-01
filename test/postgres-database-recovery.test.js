@@ -173,14 +173,20 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
         approverId: approver.id,
         now: fixedNow
       });
+      const approvalPolicy = { groupId: group.id, approverIds: [approver.id], requiredApprovals: 1 };
+      const protectedMandate = await transaction.save('mandates', ownership, {
+        ...mandate, id: 'mnd_' + randomUUID(), approvalRequiredActions: ['repository.read'], approvalPolicy
+      });
       const approval = createApprovalRequest({
-        mandateId: mandate.id,
+        mandateId: protectedMandate.id,
         agentId: mandate.agentId,
         action: 'repository.read',
         resource: 'github:owner/recovery-proof',
         summary: 'Recovery approval assignment proof',
         expiresAt: new Date(fixedNow.getTime() + 60 * 60 * 1000).toISOString()
       }, fixedNow);
+      approval.approvalPolicy = approvalPolicy;
+      approval.votes = [];
       await transaction.save('approvals', ownership, approval);
       const assignment = await createApprovalAssignment({
         view: transaction,
@@ -375,11 +381,13 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
     }]);
 
     const restoredApprovalDecision = await targetPool.query(
-      `SELECT status, decision_reason, decision_evidence
+      `SELECT status, decision_reason, decision_evidence, approval_policy, votes
          FROM mandate.approvals
         WHERE tenant_id=$1 AND environment='test' AND id=$2`,
       [tenantId, approvalTrustState.approval.id]
     );
+    assert.deepEqual(restoredApprovalDecision.rows[0].approval_policy, approvalTrustState.approval.approvalPolicy);
+    assert.deepEqual(restoredApprovalDecision.rows[0].votes, approvalTrustState.approval.votes);
     assert.equal(restoredApprovalDecision.rows[0].status, 'APPROVED');
     assert.equal(restoredApprovalDecision.rows[0].decision_reason, 'Recovery drill reviewed evidence.');
     assert.deepEqual(restoredApprovalDecision.rows[0].decision_evidence, [{

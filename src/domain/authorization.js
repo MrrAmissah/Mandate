@@ -1,3 +1,4 @@
+import { quorumSatisfied } from './approval-policy.js';
 import { randomUUID } from 'node:crypto';
 import { matchesAny } from './patterns.js';
 import { assertObject, requiredString } from './validate.js';
@@ -61,7 +62,7 @@ export function evaluateAuthorization({ request, mandate, approval = null, now =
 
   if (matchesAny(mandate.approvalRequiredActions, request.action)) {
     const approvalIsValid = approval &&
-      approval.status === 'APPROVED' &&
+      approval.status === 'APPROVED' && quorumSatisfied(mandate, approval) &&
       approval.mandateId === mandate.id &&
       approval.agentId === request.agentId &&
       approval.action === request.action &&

@@ -337,7 +337,7 @@ This phase must not weaken canonical JSON verification or the append-only correc
 
 ## Phase 4 — approval operations
 
-Status: Phase 4A assignment authority, Phase 4B authority-scoped inbox, Phase 4C database-time approval expiry, and Phase 4D immutable approval evidence are implemented. Phase 4E multi-party approval is the next approval-control dependency.
+Status: Phase 4A assignment authority, Phase 4B authority-scoped inbox, Phase 4C database-time approval expiry, and Phase 4D immutable approval evidence are implemented. Phase 4E adds fixed-electorate multi-party approval on the development branch.
 
 ### Phase 4A — approval assignment model
 
@@ -469,7 +469,7 @@ Exit gate for 4D:
 
 ### Phase 4E — multi-party approval
 
-Only after single-approver/group assignment and expiry precedence are proven:
+Implemented in migration 016 and OpenAPI v0.12.0. See [quorum policy and vote semantics](./QUORUM.md).
 
 - `1-of-N`;
 - `2-of-3` or general threshold;

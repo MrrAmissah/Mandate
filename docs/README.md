@@ -11,6 +11,7 @@
 | [Transactional outbox](./OUTBOX.md) | Claims, leases, retry, dead-letter, attempt evidence, replay controls, and handler requirements |
 | [Signing key operations](./SIGNING_KEYS.md) | Persistent Ed25519 key registration, rotation, revocation, and startup invariants |
 | [Receipt verification](./RECEIPT_VERIFICATION.md) | Public key discovery and rotation-safe verification behavior |
+| [Multi-party approval](./QUORUM.md) | Configure thresholds, handle partial votes and reauthorize safely |
 | [Approval decision evidence](./APPROVAL_EVIDENCE.md) | Immutable decision comments, bounded external evidence references, audit binding, and recovery semantics |
 | [Action attempts](./ACTION_ATTEMPTS.md) | Single-use decision reservations, terminal execution evidence, and receipt binding |
 | [Action-attempt expiry](./ACTION_ATTEMPT_EXPIRY.md) | Database-time expiry, multi-worker claims, observability, and system audit evidence |
@@ -19,4 +20,4 @@
 | [Database recovery](./DATABASE_RECOVERY.md) | Snapshot-consistent backup, disposable restore drills and application-level continuity proof |
 | [Delivery roadmap](./ROADMAP.md) | Sequenced implementation phases and exit criteria |
 
-The OpenAPI contract at [`../openapi.yaml`](../openapi.yaml) documents the stable HTTP surface, including the v0.11 approval identity, assignment, inbox, database-time expiry, and immutable decision-evidence boundaries. Worker-only operational boundaries are documented alongside their implementation. These documents distinguish current behavior from future additions and keep provider-specific deployment choices outside the core runtime.
+The OpenAPI contract at [`../openapi.yaml`](../openapi.yaml) documents the stable HTTP surface, including the v0.12 approval identity, assignment, inbox, database-time expiry, and immutable decision-evidence boundaries. Worker-only operational boundaries are documented alongside their implementation. These documents distinguish current behavior from future additions and keep provider-specific deployment choices outside the core runtime.

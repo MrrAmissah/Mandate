@@ -121,7 +121,7 @@ The list is ordered by `(approvals.requested_at, approvals.id)` and uses keyset 
 - `approval_assignment_eligibility_inbox_idx (tenant_id, environment, approver_id, assignment_id)` for current-authority lookup; and
 - `approvals_pending_inbox_order_idx (tenant_id, environment, requested_at, id) WHERE status = 'PENDING'` for bounded pending work ordering.
 
-Migration 013 changes no authority state; it is an operational read-path migration. API readiness now requires migration 015, which implies the inbox indexes, database-time deadline enforcement, and immutable decision-evidence model are present before the API advertises current approval behavior.
+Migration 013 changes no authority state; it is an operational read-path migration. API readiness now requires migration 016, which implies the inbox indexes, database-time deadline enforcement, and immutable decision-evidence model are present before the API advertises current approval behavior.
 
 PostgreSQL time determines whether a pending inbox item is actionable or overdue. The `ACTIONABLE` projection excludes overdue requests. `state=PENDING` can still expose an overdue request before the approval-expiry worker materializes `EXPIRED`, but the item is returned with `actionable=false`. The response is never write authority.
 
@@ -175,9 +175,9 @@ Memory-mode runtime bootstrap also stores a real credential record so approval b
 
 ## Recovery-critical trust state
 
-Database backup manifests and restore verification require migration `015_approval_decision_evidence`. The critical-state manifest includes approver identities, credential bindings, groups, memberships, assignments, assignment eligibility, immutable approval decision comment/evidence, approval deadline evidence, immutable audit evidence, and API-credential lifecycle state alongside mandates, approvals, decisions, receipts, idempotency, signing keys, and outbox state.
+Database backup manifests and restore verification require migration `016_approval_quorum`. The critical-state manifest includes approver identities, credential bindings, groups, memberships, assignments, assignment eligibility, immutable approval decision comment/evidence, approval deadline evidence, immutable audit evidence, and API-credential lifecycle state alongside mandates, approvals, decisions, receipts, idempotency, signing keys, and outbox state.
 
-Migration 013 remains reconstructable index state, migration 014 changes durable approval deadline rows/transition semantics, and migration 015 adds canonical immutable decision evidence. A pre-015 backup is not accepted as current recovery proof for a post-4D runtime.
+Migration 013 remains reconstructable index state, migration 014 changes durable approval deadline rows/transition semantics, and migration 015 adds canonical immutable decision evidence. A pre-016 backup is not accepted as current recovery proof for a post-4E runtime.
 
 ## Database-role separation
 
@@ -195,3 +195,7 @@ The approval-expiry role has only the tables necessary to inspect/update approva
 ## Outbox
 
 The outbox row is inserted with the domain transaction. External delivery is not performed inside the authorization request. The execution layer supports environment-scoped claims, leases, stale recovery, bounded retries, dead-letter transitions, and immutable attempt evidence. Approval expiry also emits its notification/resumption signal through this same transactional outbox rather than calling external integrations inside the expiry transaction.
+
+## Fixed approval thresholds
+
+[Quorum policies](./QUORUM.md) require distinct identities and credentials. A partial approval appends one immutable vote and a matching `approval.vote_recorded` event. The response remains `PENDING`. The deciding vote uses `approval.decided`. Replaying an earlier partial vote returns its original response even if the request has since closed.
