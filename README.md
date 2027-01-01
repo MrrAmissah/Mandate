@@ -35,7 +35,7 @@ The last `false` is expected. The demo changes the output hash on a copy of the 
 The caller asks Mandate to evaluate an action before invoking a tool. A human approval lets the caller submit the request again with the approval ID. Mandate rechecks the policy and any deadline before returning `ALLOW`.
 
 <p align="center">
-  <img src="./assets/mandate-architecture.png" alt="Authorization flow. DENY stops the request. REQUIRE_APPROVAL returns to policy evaluation after approval. Only ALLOW can be reserved once. A completed attempt is required for a signed receipt." width="100%" />
+  <img src="./assets/authorization-flow-v1.png" alt="Authorization flow. DENY stops the request. REQUIRE_APPROVAL returns to policy evaluation after approval. Only ALLOW can be reserved once. A completed attempt is required for a signed receipt." width="100%" />
 </p>
 
 The caller runs the external tool and submits execution evidence. Only a `COMPLETED` attempt can produce a signed root receipt. A cancelled or expired reservation cannot produce one. [See the API calls in order](#core-flow).
