@@ -425,9 +425,16 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
     if (!targetStore) await targetPool?.end?.().catch(() => {});
     await sourceStore?.close?.().catch(() => {});
     if (!sourceStore) await sourcePool?.end?.().catch(() => {});
-    await adminPool.query(`DROP DATABASE IF EXISTS "${targetDatabase}" WITH (FORCE)`).catch(() => {});
-    await adminPool.query(`DROP DATABASE IF EXISTS "${sourceDatabase}" WITH (FORCE)`).catch(() => {});
-    await adminPool.end();
-    await rm(outputDirectory, { recursive: true, force: true });
+    try {
+      // DROP waits for closing sessions without racing the pools' disconnects.
+      try {
+        await adminPool.query(`DROP DATABASE IF EXISTS "${targetDatabase}"`);
+      } finally {
+        await adminPool.query(`DROP DATABASE IF EXISTS "${sourceDatabase}"`);
+      }
+    } finally {
+      await adminPool.end();
+      await rm(outputDirectory, { recursive: true, force: true });
+    }
   }
 });

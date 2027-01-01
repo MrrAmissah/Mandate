@@ -420,12 +420,12 @@ integration('approval evidence migration downgrades and reapplies in a disposabl
       ['INSERT', 'UPDATE']
     );
   } finally {
-    await pool?.end?.();
-    await adminPool.query(
-      'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND pid <> pg_backend_pid()',
-      [databaseName]
-    ).catch(() => {});
-    await adminPool.query(`DROP DATABASE IF EXISTS "${databaseName}"`).catch(() => {});
-    await adminPool.end();
+    try {
+      await pool?.end();
+      // Let PostgreSQL wait for disconnects instead of killing closing clients.
+      await adminPool.query(`DROP DATABASE IF EXISTS "${databaseName}"`);
+    } finally {
+      await adminPool.end();
+    }
   }
 });

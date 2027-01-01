@@ -78,6 +78,7 @@ test('runtime approval decisions derive approver identity from authentication, n
   ];
   const store = new MemoryStore(ownership);
   store.save('apiCredentials', ownership, credential(credentialId, apiKey, scopes));
+  const now = new Date();
   const mandate = createMandate({
     principalId: 'principal_owner',
     agentId: 'agent_coder',
@@ -85,8 +86,8 @@ test('runtime approval decisions derive approver identity from authentication, n
     resources: ['github:owner/repo'],
     allowedActions: ['pull_request.merge'],
     approvalRequiredActions: ['pull_request.merge'],
-    validUntil: '2027-01-01T00:00:00.000Z'
-  }, fixedNow);
+    validUntil: new Date(now.getTime() + 7_200_000).toISOString()
+  }, now);
   store.save('mandates', ownership, mandate);
 
   const signer = createReceiptSigner({ keyId: 'key_approval_runtime_signer' });
@@ -118,7 +119,7 @@ test('runtime approval decisions derive approver identity from authentication, n
       action: 'pull_request.merge',
       resource: 'github:owner/repo',
       summary: 'Approve merge after review',
-      expiresAt: '2026-12-31T21:00:00.000Z',
+      expiresAt: new Date(now.getTime() + 3_600_000).toISOString(),
       assignment: { type: 'APPROVER', id: approver.id }
     }, 'create-assigned-approval');
     assert.equal(approvalResult.response.status, 201);

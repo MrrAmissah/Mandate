@@ -10,7 +10,7 @@ async function contract() {
 
 test('stable OpenAPI publishes the current execution, approval-assignment, inbox, expiry, and evidence contract', async () => {
   const yaml = await contract();
-  assert.match(yaml, /version: 0\\.11\\.0/);
+  assert.match(yaml, /version: 0\.11\.0/);
   for (const route of [
     '/v1/mandates:',
     '/v1/approver-identities:',
@@ -92,7 +92,7 @@ test('approval expiry contract exposes durable evidence and database-time deadli
   assert.ok(assignment, 'missing ApprovalAssignment schema');
   assert.match(assignment, /status: \{ type: string, enum: \[ACTIVE, SUPERSEDED, CANCELLED, EXPIRED\] \}/);
 
-  assert.match(yaml, /overdue PENDING or APPROVED-but-unconsumed approvals converge to durable EXPIRED state/);
+  assert.match(yaml, /overdue PENDING or APPROVED-but-unconsumed\s+approvals converge to durable EXPIRED state/);
   assert.match(yaml, /APPROVAL_EXPIRED/);
   assert.match(yaml, /An APPROVED approval cannot be consumed after expiresAt/);
 });
