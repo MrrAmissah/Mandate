@@ -13,7 +13,25 @@
 
 Mandate-API checks whether an AI agent can take a specific action. You define the rules, your application enforces the result, and Mandate signs a receipt for the outcome your application reports.
 
-[Try the demo](#try-the-demo) · [Architecture](#how-mandate-authorizes-an-action) · [API steps](#core-flow) · [OpenAPI](./openapi.yaml) · [Production readiness](#not-production-ready-yet)
+[Try the demo](#try-the-demo) · [Architecture](#system-architecture) · [Authorization flow](#how-mandate-authorizes-an-action) · [API steps](#core-flow) · [OpenAPI](./openapi.yaml) · [Production readiness](#not-production-ready-yet)
+
+## System architecture
+
+Your application controls access to the tool. It asks Mandate for permission, reserves an allowed action and sends back the result. A reviewer can decide an assigned request through the API. Anyone with the signed receipt and a trusted public key can verify the signature offline.
+
+[![The application calls the tool and the Mandate API. The API checks policy, records approvals, tracks attempts and signs receipts. PostgreSQL connects the API to expiry and outbox workers.](./assets/system-architecture-v1.png)](./assets/system-architecture-v1.png)
+
+In a PostgreSQL deployment, the API and [background workers](./docs/PRODUCTION_OPERATIONS.md) share durable state. The [local demo](#try-the-demo) uses an in-memory store.
+
+## How Mandate authorizes an action
+
+The caller asks Mandate to evaluate an action before invoking a tool. A human approval lets the caller submit the request again with the approval ID. Mandate rechecks the policy and any deadline before returning `ALLOW`.
+
+<p align="center">
+  <img src="./assets/authorization-flow-v1.png" alt="Authorization flow. DENY stops the request. REQUIRE_APPROVAL returns to policy evaluation after approval. Only ALLOW can be reserved once. A completed attempt is required for a signed receipt." width="100%" />
+</p>
+
+The caller runs the external tool and submits execution evidence. Only a `COMPLETED` attempt can produce a signed root receipt. A cancelled or expired reservation cannot produce one. [See the API calls in order](#core-flow).
 
 ## Try the demo
 
@@ -29,16 +47,6 @@ node examples/approval-demo.js
 The [example](./examples/approval-demo.js) starts a temporary HTTP server on loopback. It uses separate owner, agent and reviewer credentials, simulates the human decision, and generates a CSV in memory. No external accounts or database are needed.
 
 The last `false` is expected. The demo changes the output hash on a copy of the receipt. Verification detects that the signed data changed. A valid signature authenticates the recorded evidence. It cannot independently prove what happened inside the tool.
-
-## How Mandate authorizes an action
-
-The caller asks Mandate to evaluate an action before invoking a tool. A human approval lets the caller submit the request again with the approval ID. Mandate rechecks the policy and any deadline before returning `ALLOW`.
-
-<p align="center">
-  <img src="./assets/authorization-flow-v1.png" alt="Authorization flow. DENY stops the request. REQUIRE_APPROVAL returns to policy evaluation after approval. Only ALLOW can be reserved once. A completed attempt is required for a signed receipt." width="100%" />
-</p>
-
-The caller runs the external tool and submits execution evidence. Only a `COMPLETED` attempt can produce a signed root receipt. A cancelled or expired reservation cannot produce one. [See the API calls in order](#core-flow).
 
 ## Implementation status
 
