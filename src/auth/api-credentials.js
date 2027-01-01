@@ -21,7 +21,7 @@ function validateCredentialInput(input, now) {
   }
 
   const expiresAt = input.expiresAt ?? null;
-  if (expiresAt && (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.parse(now))) {
+  if (expiresAt && (!Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= now.getTime())) {
     throw new DomainError('INVALID_WINDOW', 'expiresAt must be a future ISO-8601 timestamp.');
   }
   return expiresAt;
@@ -96,7 +96,7 @@ export function assertCredentialUsable(credential, now = new Date()) {
   if (!credential || credential.status !== 'ACTIVE') {
     throw new DomainError('UNAUTHORIZED', 'A valid x-api-key header is required.', 401);
   }
-  if (credential.expiresAt && Date.parse(now) >= Date.parse(credential.expiresAt)) {
+  if (credential.expiresAt && now.getTime() >= Date.parse(credential.expiresAt)) {
     throw new DomainError('UNAUTHORIZED', 'A valid x-api-key header is required.', 401);
   }
   return credential;

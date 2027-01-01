@@ -11,17 +11,24 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![OpenAPI](https://img.shields.io/badge/OpenAPI-v0.11.0-6BA539?logo=openapiinitiative&logoColor=white)
 
-Mandate-API is a provider-independent trust layer for AI agents: delegated authorization, durable approval authority, immutable human decision evidence, database-time approval expiry, authority-scoped approver inboxes, single-use execution attempts, and cryptographically signed action receipts.
+Mandate-API checks whether an AI agent can take a specific action. You define the rules, your application enforces the result, and Mandate signs a receipt for the outcome your application reports.
 
-It answers seven questions ordinary application authorization does not answer well:
+[Try the demo](#try-the-demo) · [Architecture](#how-mandate-authorizes-an-action) · [API steps](#core-flow) · [OpenAPI](./openapi.yaml) · [Production readiness](#not-production-ready-yet)
 
-1. What may this specific agent do for this task, resource, and time window?
-2. Which durable human approver identities are actually eligible to decide a sensitive request?
-3. Which pending approvals are genuinely actionable by the human identity behind this authenticated credential right now?
-4. What bounded external evidence and human reasoning accompanied the approval decision?
-5. When does approval authority actually stop, including after an approval was granted but not yet consumed?
-6. Which caller acquired and completed the one execution opportunity represented by an authorization decision?
-7. What verifiable evidence records the authority, execution, outcome, and any later append-only correction?
+## Try the demo
+
+An agent can export a weekly report with approval. It cannot delete the report. With Node.js 22 installed, run these commands from the repository root.
+
+```bash
+npm ci --ignore-scripts
+node examples/approval-demo.js
+```
+
+![Local API session showing a denied deletion, approved CSV export, valid signature and rejected modified receipt](./assets/approval-demo.png)
+
+The [example](./examples/approval-demo.js) starts a temporary HTTP server on loopback. It uses separate owner, agent and reviewer credentials, simulates the human decision, and generates a CSV in memory. No external accounts or database are needed.
+
+The last `false` is expected. The demo changes the output hash on a copy of the receipt. Verification detects that the signed data changed. A valid signature authenticates the recorded evidence. It cannot independently prove what happened inside the tool.
 
 ## How Mandate authorizes an action
 
@@ -33,7 +40,12 @@ The caller asks Mandate to evaluate an action before invoking a tool. A human ap
 
 The caller runs the external tool and submits execution evidence. Only a `COMPLETED` attempt can produce a signed root receipt. A cancelled or expired reservation cannot produce one. [See the API calls in order](#core-flow).
 
-## Current milestone: durable execution, approval authority, deadline enforcement, evidence and operational foundation
+## Implementation status
+
+Mandate supports one decision by an eligible individual or group member. Assigning a group does not require multiple votes. See the [roadmap](./docs/ROADMAP.md) for planned threshold approvals.
+
+<details>
+<summary>Implemented controls and test coverage</summary>
 
 The current platform binds authorization decisions to one execution attempt, terminal evidence, one immutable root receipt, and an optional linear chain of signed correction receipts. Sensitive approval requests are bound to durable approver identities or assignment-time group snapshots instead of caller-supplied human text. Approval decisions may additionally carry one bounded human comment and up to eight typed HTTPS evidence references, stored as immutable decision provenance and matched exactly against the immutable decision audit event. The approver-facing inbox derives visibility from the authenticated credential's live approver binding, current assignment, and immutable eligibility snapshot rather than from broad administrative approval-read authority.
 
@@ -99,12 +111,14 @@ Implemented now:
 - a deployment-neutral production-operations contract with initial health/metric alert baselines and rollback/escalation rules;
 - real PostgreSQL restart, isolation, approval-assignment, approval-inbox, approval-expiry/consumption-race, decision-concurrency, attempt, receipt, supersession, outbox, key-rotation, replay, retention, database-role and recovery tests.
 
+</details>
+
 Memory mode remains available for local API experiments. Live API environments require PostgreSQL, explicit scopes, a non-default API key, an explicit persistent key ID, persistent receipt-signing keys, and separately supervised workers where their durable convergence functions are required.
 
 ## Run locally
 
 ```bash
-cp .env.example .env
+npm ci --ignore-scripts
 export MANDATE_API_KEY=local-development-only
 npm test
 npm start
@@ -112,7 +126,15 @@ npm start
 
 The API starts on `http://localhost:8787`.
 
-After applying migrations, run the two expiry processes separately:
+### Verify locally
+
+Run `npm run verify:local` with Node.js 22.23.1, PostgreSQL 16 server and client tools on PATH, Docker and Compose v2. Run as a regular user. The script installs dependencies in a temporary copy, checks the code, runs the demo, builds the verifier package, and tests migrations and recovery against a disposable PostgreSQL cluster. It ignores an inherited `DATABASE_URL`. It also builds the production image, checks the configured user and Node version, and validates Compose.
+
+Without a Docker daemon, use `npm run verify:local -- --no-image`. This still requires Compose v2. It skips the image build and runtime checks, so it gives only a partial result.
+
+### PostgreSQL workers
+
+For a persistent local setup, configure `DATABASE_URL` for a development database. Apply migrations once and launch each process in its own terminal.
 
 ```bash
 npm run migrate

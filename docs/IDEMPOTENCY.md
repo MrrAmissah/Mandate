@@ -50,6 +50,10 @@ X-Content-Type-Options: nosniff
 
 An unknown idempotency scope is rejected by PostgreSQL instead of being silently assigned a guessed status.
 
+## Approval decision retries
+
+The decision endpoint verifies the current approver binding and matches the deciding credential against immutable audit evidence before returning a cached decision. Another credential, even one bound to the same person, receives `403 APPROVAL_REPLAY_FORBIDDEN` for an otherwise matching retry. Missing evidence also fails closed. A successful retry preserves the original decision and does not emit another audit event.
+
 ## Headers that are not replayed
 
 Some headers belong to the current transport attempt rather than the original domain response:

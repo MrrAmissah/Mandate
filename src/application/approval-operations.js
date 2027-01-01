@@ -590,7 +590,7 @@ async function endAssignment(view, ownership, assignment, status, reason, now) {
 export async function reassignApproval({ view, ownership, approval, input, authentication, now = new Date() }) {
   assertObject(input);
   if (approval.status !== 'PENDING') throw new DomainError('APPROVAL_NOT_PENDING', 'Only a pending approval can be reassigned.', 409);
-  if (approval.expiresAt && Date.parse(now) >= Date.parse(approval.expiresAt)) {
+  if (approval.expiresAt && now.getTime() >= Date.parse(approval.expiresAt)) {
     throw new DomainError('APPROVAL_EXPIRED', 'This approval request has expired.', 409);
   }
   const previous = await getActiveApprovalAssignment(view, ownership, approval.id, { lock: true });
@@ -615,7 +615,7 @@ export async function reassignApproval({ view, ownership, approval, input, authe
 export async function cancelApprovalOperation({ view, ownership, approval, input, authentication, now = new Date() }) {
   assertObject(input);
   if (approval.status !== 'PENDING') throw new DomainError('APPROVAL_NOT_PENDING', 'Only a pending approval can be cancelled.', 409);
-  if (approval.expiresAt && Date.parse(now) >= Date.parse(approval.expiresAt)) {
+  if (approval.expiresAt && now.getTime() >= Date.parse(approval.expiresAt)) {
     throw new DomainError('APPROVAL_EXPIRED', 'This approval request has expired.', 409);
   }
   const reason = optionalReason(input.reason) ?? (() => { throw new DomainError('INVALID_REQUEST', 'A cancellation reason is required.'); })();
@@ -665,4 +665,33 @@ export async function decideAssignedApproval({
     approver,
     assignment
   });
+}
+
+// A cached response bypasses the normal decision path. Verify its original
+// actor without changing fingerprints already stored during the replay window.
+export async function assertDecisionReplay(view, ownership, credentialId, approval) {
+  const actor = await resolveAuthenticatedApprover(view, ownership, credentialId);
+  const forbidden = () => new DomainError(
+    'APPROVAL_REPLAY_FORBIDDEN', 'Only the original active deciding credential may replay this decision.', 403
+  );
+  if (!actor || actor.id !== approval.decidedByApproverId) throw forbidden();
+  if (isPostgres(view)) {
+    const result = await view.queryable.query(
+      `SELECT 1 FROM mandate.audit_events
+        WHERE tenant_id=$1 AND environment=$2 AND object_type='approval' AND object_id=$3
+          AND type='approval.decided' AND actor_type='APPROVER' AND actor_id=$4
+          AND created_at=$5 AND data->>'credentialId'=$6 AND data->>'decision'=$7
+        LIMIT 1`,
+      [ownership.tenantId, ownership.environment, approval.id, actor.id,
+        approval.decidedAt, credentialId, approval.status]
+    );
+    if (!result.rowCount) throw forbidden();
+    return;
+  }
+  const matched = view.list('auditEvents', ownership).some(event =>
+    event.type === 'approval.decided' && event.objectType === 'approval' && event.objectId === approval.id
+    && event.actorType === 'APPROVER' && event.actorId === actor.id && event.createdAt === approval.decidedAt
+    && event.data.credentialId === credentialId && event.data.decision === approval.status
+  );
+  if (!matched) throw forbidden();
 }

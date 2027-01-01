@@ -81,7 +81,7 @@ function normalizeDecisionEvidence(value) {
 export function createApprovalRequest(input, now = new Date()) {
   assertObject(input);
   const expiresAt = optionalIsoDate(input.expiresAt, 'expiresAt');
-  if (expiresAt && Date.parse(expiresAt) <= Date.parse(now)) {
+  if (expiresAt && Date.parse(expiresAt) <= now.getTime()) {
     throw new DomainError('INVALID_WINDOW', 'expiresAt must be in the future.');
   }
   return {
@@ -108,7 +108,7 @@ export function decideApproval(approval, input, now = new Date()) {
   if (approval.status !== 'PENDING') {
     throw new DomainError('APPROVAL_ALREADY_DECIDED', 'This approval request has already been decided.', 409);
   }
-  if (approval.expiresAt && Date.parse(now) >= Date.parse(approval.expiresAt)) {
+  if (approval.expiresAt && now.getTime() >= Date.parse(approval.expiresAt)) {
     throw new DomainError('APPROVAL_EXPIRED', 'This approval request has expired.', 409);
   }
   const decision = requiredString(input.decision, 'decision').toUpperCase();
@@ -129,7 +129,7 @@ export function consumeApproval(approval, decisionId, now = new Date()) {
   if (approval.status !== 'APPROVED') {
     throw new DomainError('APPROVAL_NOT_USABLE', 'Only an approved, unused approval can be consumed.', 409);
   }
-  if (approval.expiresAt && Date.parse(now) >= Date.parse(approval.expiresAt)) {
+  if (approval.expiresAt && now.getTime() >= Date.parse(approval.expiresAt)) {
     throw new DomainError('APPROVAL_EXPIRED', 'This approval request has expired.', 409);
   }
   return {

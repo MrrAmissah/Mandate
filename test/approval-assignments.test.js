@@ -173,6 +173,12 @@ test('runtime approval decisions derive approver identity from authentication, n
     assert.deepEqual(decisionAudit.data.evidence, decided.body.decisionEvidence);
     assert.equal(decisionAudit.createdAt, decided.body.decidedAt);
 
+    const retry = () => post(server.baseUrl, `/v1/approvals/${approvalResult.body.id}/decide`, apiKey, {
+      decision: 'APPROVED', reason: 'Reviewed', evidence: decided.body.decisionEvidence
+    }, 'real-decision');
+    assert.deepEqual((await retry()).body, decided.body);
+    assert.equal(store.list('auditEvents', ownership).filter(event => event.type === 'approval.decided').length, 1);
+
     const evidenceSubstitution = await post(
       server.baseUrl,
       `/v1/approvals/${approvalResult.body.id}/decide`,
@@ -186,6 +192,23 @@ test('runtime approval decisions derive approver identity from authentication, n
     );
     assert.equal(evidenceSubstitution.response.status, 409);
     assert.equal(evidenceSubstitution.body.error.code, 'IDEMPOTENCY_CONFLICT');
+
+    const otherKey = 'other-reviewer-secret-123456789';
+    const otherId = 'key_other_reviewer';
+    store.save('apiCredentials', ownership, credential(otherId, otherKey, scopes));
+    runtime.authenticator = createStaticApiKeyAuthenticator({
+      apiKey: otherKey, ...ownership, credentialId: otherId, scopes
+    });
+    const other = await post(server.baseUrl, '/v1/approver-identities', otherKey, {
+      displayName: 'Other reviewer', bindCurrentCredential: true
+    }, 'create-other-reviewer');
+    assert.equal(other.response.status, 201);
+    const foreign = await post(server.baseUrl, `/v1/approvals/${approvalResult.body.id}/decide`, otherKey, {
+      decision: 'APPROVED', reason: 'Reviewed', evidence: decided.body.decisionEvidence
+    }, 'real-decision');
+    assert.equal(foreign.response.status, 403);
+    assert.equal(foreign.body.error.code, 'APPROVAL_REPLAY_FORBIDDEN');
+    assert.equal(foreign.body.decisionEvidence, undefined);
   } finally {
     await server.close();
   }

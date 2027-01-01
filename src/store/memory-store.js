@@ -145,10 +145,10 @@ class MemoryView {
     const key = entityKey(scope, credential.id);
     const stored = this.state.apiCredentials.get(key);
     if (!stored || stored.status !== 'ACTIVE') return false;
-    if (stored.expiresAt && Date.parse(now) >= Date.parse(stored.expiresAt)) return false;
+    if (stored.expiresAt && now.getTime() >= Date.parse(stored.expiresAt)) return false;
     this.state.apiCredentials.set(key, {
       ...stored,
-      lastUsedAt: !stored.lastUsedAt || Date.parse(now) > Date.parse(stored.lastUsedAt)
+      lastUsedAt: !stored.lastUsedAt || now.getTime() > Date.parse(stored.lastUsedAt)
         ? now.toISOString()
         : stored.lastUsedAt
     });

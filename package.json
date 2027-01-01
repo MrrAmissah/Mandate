@@ -22,6 +22,7 @@
     "package:receipt-verifier": "node scripts/package-receipt-verifier.js",
     "test": "node --test",
     "check": "npm run check:syntax && node --test",
+    "verify:local": "bash scripts/verify-local.sh",
     "check:syntax": "node scripts/check-syntax.js",
     "migrate": "node scripts/migrate.js",
     "test:postgres": "node --test --test-concurrency=1 test/postgres-*.test.js"

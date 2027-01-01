@@ -74,7 +74,7 @@ The decision endpoint remains payload-bound idempotent. The request fingerprint 
 
 Therefore:
 
-- retrying the same idempotency key with the same decision input replays the committed result;
+- retrying the same idempotency key with the same decision input requires the original credential and its active binding to the original approver;
 - reusing the same idempotency key with different evidence or a different comment conflicts rather than silently changing history.
 
 ## Data minimization

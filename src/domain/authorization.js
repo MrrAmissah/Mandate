@@ -42,8 +42,8 @@ export function evaluateAuthorization({ request, mandate, approval = null, now =
   if (mandate.status === 'REVOKED') return deny(base, 'MANDATE_REVOKED', 'The mandate has been revoked.');
   if (mandate.status !== 'ACTIVE') return deny(base, 'MANDATE_INACTIVE', 'The mandate is not active.');
   if (request.agentId !== mandate.agentId) return deny(base, 'AGENT_MISMATCH', 'The requesting agent is not the delegated agent.');
-  if (Date.parse(now) < Date.parse(mandate.validFrom)) return deny(base, 'MANDATE_NOT_YET_VALID', 'The mandate is not valid yet.');
-  if (mandate.validUntil && Date.parse(now) >= Date.parse(mandate.validUntil)) {
+  if (now.getTime() < Date.parse(mandate.validFrom)) return deny(base, 'MANDATE_NOT_YET_VALID', 'The mandate is not valid yet.');
+  if (mandate.validUntil && now.getTime() >= Date.parse(mandate.validUntil)) {
     return deny(base, 'MANDATE_EXPIRED', 'The mandate has expired.');
   }
   if (mandate.maxUses !== null && mandate.uses >= mandate.maxUses) {
@@ -66,7 +66,7 @@ export function evaluateAuthorization({ request, mandate, approval = null, now =
       approval.agentId === request.agentId &&
       approval.action === request.action &&
       approval.resource === request.resource &&
-      (!approval.expiresAt || Date.parse(now) < Date.parse(approval.expiresAt));
+      (!approval.expiresAt || now.getTime() < Date.parse(approval.expiresAt));
 
     if (!approvalIsValid) {
       return {

@@ -436,7 +436,7 @@ paths:
       tags: [Approvals]
       operationId: decideApproval
       summary: Approve or reject a pending request as the authenticated eligible approver
-      description: The deciding approver identity is derived from the authenticated credential. Callers must not supply decidedBy. PostgreSQL time rejects a decision that reaches commit after expiresAt with APPROVAL_EXPIRED.
+      description: The deciding approver identity is derived from the authenticated credential. Callers must not supply decidedBy. A replay requires the original active credential and approver binding or returns 403 APPROVAL_REPLAY_FORBIDDEN. PostgreSQL time rejects a decision that reaches commit after expiresAt with APPROVAL_EXPIRED.
       x-required-scope: approvals:decide
       parameters:
         - { $ref: '#/components/parameters/RequestId' }

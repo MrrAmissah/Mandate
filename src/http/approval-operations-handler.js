@@ -1,6 +1,7 @@
 import { recordSecurityEvent } from '../application/security-events.js';
 import {
   addApproverGroupMember,
+  assertDecisionReplay,
   bindApproverCredential,
   cancelApprovalOperation,
   createApprovalAssignment,
@@ -41,14 +42,16 @@ function approvalOperationsRoute(method, pathname) {
   return method === 'GET' && Boolean(routeMatch(pathname, '/v1/approvals/:id/assignment'));
 }
 
-async function idempotentMutation({ runtime, ownership, scope, key, fingerprint, execute }) {
-  return runtime.store.transaction((transaction) => transaction.idempotent(
-    ownership,
-    scope,
-    key,
-    fingerprint,
-    () => execute(transaction)
-  ));
+async function idempotentMutation({ runtime, ownership, scope, key, fingerprint, execute, checkReplay }) {
+  return runtime.store.transaction(async transaction => {
+    let replay = true;
+    const result = await transaction.idempotent(ownership, scope, key, fingerprint, () => {
+      replay = false;
+      return execute(transaction);
+    });
+    if (replay && checkReplay) await checkReplay(transaction, result);
+    return result;
+  });
 }
 
 export function createApprovalOperationsHandler(runtime, fallback) {
@@ -360,6 +363,8 @@ export function createApprovalOperationsHandler(runtime, fallback) {
           runtime,
           ownership,
           scope: `decide-approval:${params.id}`,
+          checkReplay: (transaction, result) =>
+            assertDecisionReplay(transaction, ownership, authentication.credentialId, result),
           key: request.headers['idempotency-key'],
           fingerprint: requestFingerprint({ method, pathname: url.pathname, body }),
           execute: async (transaction) => {

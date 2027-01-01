@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
+  assertDecisionReplay,
+  bindApproverCredential,
   createApprovalAssignment,
   createApproverIdentity,
   decideAssignedApproval
@@ -269,6 +271,19 @@ integration('PostgreSQL binds approval decision evidence to immutable audit prov
     assert.equal(decided.status, 'APPROVED');
     assert.equal(decided.decisionReason, 'Reviewed change, tests, and rollout plan.');
     assert.deepEqual(decided.decisionEvidence, expectedEvidence);
+
+    await store.transaction(view => assertDecisionReplay(view, ownership, credentialId, decided));
+    const alternate = createApiCredentialRecord({
+      ...ownership, id: unique('key_alternate'), name: 'Alternate', scopes: ['approvals:decide']
+    }, randomUUID(), baseNow);
+    await store.ensureBootstrap({ ...ownership, tenantName: 'Approval evidence tenant', credential: alternate });
+    await store.transaction(view => bindApproverCredential({
+      view, ownership, approverId: decided.decidedByApproverId, credentialId: alternate.id, now: baseNow
+    }));
+    await assert.rejects(
+      store.transaction(view => assertDecisionReplay(view, ownership, alternate.id, decided)),
+      { code: 'APPROVAL_REPLAY_FORBIDDEN' }
+    );
 
     const persisted = await pool.query(
       `SELECT decision_reason, decision_evidence
