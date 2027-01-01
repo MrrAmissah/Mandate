@@ -1,3 +1,4 @@
+import { installWebhookHandler } from '../webhooks/worker.js';
 import { hostname } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,7 +9,7 @@ import { createOutboxWorkerHealthServer } from './outbox-worker-health.js';
 
 const REQUIRED_MIGRATIONS = Object.freeze([
   '002_outbox_attempts',
-  '009_outbox_worker_operations'
+  '009_outbox_worker_operations', '017_webhook_subscriptions'
 ]);
 
 function integer(value, fallback, { name, minimum, maximum }) {
@@ -401,6 +402,7 @@ export async function createOutboxWorkerRuntime({ env = process.env, logger = co
   });
   try {
     await assertOutboxWorkerSchema(pool);
+    await installWebhookHandler(handlers, pool, config, env);
     const queue = new PostgresOutboxQueue(pool);
     const dispatcher = new OutboxDispatcher({
       queue,

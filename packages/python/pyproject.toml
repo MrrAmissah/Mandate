@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mandate-api-client"
+version = "0.1.0"
+description = "Synchronous client for Mandate authorization, approvals and receipts"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = []
+
+[tool.setuptools]
+py-modules = ["mandate_client"]

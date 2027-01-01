@@ -227,7 +227,7 @@ test('migration runner applies all migrations in order under one advisory lock',
     '008_idempotency_retention', '009_outbox_worker_operations',
     '010_outbox_dead_letter_replays', '011_approval_assignments',
     '012_approval_decision_credential_evidence', '013_approval_inbox_indexes',
-    '014_approval_expiry', '015_approval_decision_evidence', '016_approval_quorum'
+    '014_approval_expiry', '015_approval_decision_evidence', '016_approval_quorum', '017_webhook_subscriptions', '018_approval_context'
   ];
   const positions = versions.map((version) => source.indexOf(`version: '${version}'`));
   assert.ok(positions.every((position) => position >= 0));

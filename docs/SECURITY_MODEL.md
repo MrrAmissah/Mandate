@@ -16,7 +16,7 @@ Controls: exact agent binding, canonical resources, explicit action allowlists, 
 
 A caller submits an arbitrary human identifier or uses a valid API credential that was never authorized to decide the approval.
 
-Controls: durable approver identities, explicit credential-to-approver bindings, a dedicated `approvals:decide` scope, active assignment ownership, immutable assignment-time eligibility snapshots, server-derived decision attribution, immutable `approval.decided` audit evidence, and PostgreSQL commit-time verification of the exact active credential binding. Caller-supplied `decidedBy` is not accepted by the v0.12.0 approval decision contract.
+Controls: durable approver identities, explicit credential-to-approver bindings, a dedicated `approvals:decide` scope, active assignment ownership, immutable assignment-time eligibility snapshots, server-derived decision attribution, immutable `approval.decided` audit evidence, and PostgreSQL commit-time verification of the exact active credential binding. Caller-supplied `decidedBy` is not accepted by the v0.13.0 approval decision contract.
 
 ### Approval evidence substitution or secret smuggling
 
@@ -158,7 +158,7 @@ A list or item is visible only when:
 4. that assignment is the current active assignment for the approval; and
 5. the approval itself is durably `PENDING`.
 
-The PostgreSQL list performs a bounded `limit + 1` keyset query ordered by `(requested_at, id)`. Migration `013_approval_inbox_indexes` adds an approver-first eligibility index and a pending-approval ordering index. API readiness now requires migration 016, which implies the inbox indexes, database-time deadline enforcement, and immutable decision-evidence model are all present before the API advertises the current approval contract.
+The PostgreSQL list performs a bounded `limit + 1` keyset query ordered by `(requested_at, id)`. Migration `013_approval_inbox_indexes` adds an approver-first eligibility index and a pending-approval ordering index. API readiness now requires migration 018, which implies the inbox indexes, database-time deadline enforcement, and immutable decision-evidence model are all present before the API advertises the current approval contract.
 
 `ACTIONABLE` is a convenience projection, not a new approval state. PostgreSQL time determines whether a pending request is overdue. An overdue request can appear under `state=PENDING` for inspection until the approval-expiry worker materializes `EXPIRED`, but it is returned with `actionable=false`. That response grants no authority: write paths independently enforce the database deadline. An already `APPROVED` approval is not an inbox item, but if it reaches its deadline before consumption, the same worker materializes it as `EXPIRED` and authorization cannot consume it after the deadline.
 
@@ -166,7 +166,7 @@ The PostgreSQL list performs a bounded `limit + 1` keyset query ordered by `(req
 
 The approval-expiry process is a standalone worker, not an API timer and not the action-attempt expiry worker. It:
 
-- requires migration 014 before starting and never applies migrations;
+- requires migration 017 before starting and never applies migrations;
 - requires an explicit worker identity in live environments;
 - scopes work by environment and optional tenant;
 - claims one earliest overdue `PENDING` or `APPROVED` row with `FOR UPDATE SKIP LOCKED`;

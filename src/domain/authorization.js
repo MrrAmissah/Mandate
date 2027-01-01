@@ -1,3 +1,5 @@
+import { actionContext, sameContext } from './action-context.js';
+import { satisfiesConstraints } from './constraints.js';
 import { quorumSatisfied } from './approval-policy.js';
 import { randomUUID } from 'node:crypto';
 import { matchesAny } from './patterns.js';
@@ -27,7 +29,7 @@ export function parseAuthorizationRequest(input) {
     action: requiredString(input.action, 'action'),
     resource: requiredString(input.resource, 'resource'),
     approvalId: input.approvalId ? requiredString(input.approvalId, 'approvalId') : null,
-    context: assertObject(input.context ?? {}, 'context')
+    context: actionContext(input.context)
   };
 }
 
@@ -60,13 +62,21 @@ export function evaluateAuthorization({ request, mandate, approval = null, now =
     return deny(base, 'ACTION_NOT_ALLOWED', 'No allow rule matched this action.');
   }
 
-  if (matchesAny(mandate.approvalRequiredActions, request.action)) {
+  if (!satisfiesConstraints(mandate.constraints, request.context)) {
+    return deny(base, 'CONSTRAINT_NOT_MET', 'The request does not satisfy the mandate constraints.');
+  }
+  const requiresApproval = matchesAny(mandate.approvalRequiredActions, request.action);
+  if (!requiresApproval && (request.approvalId || approval)) {
+    return deny(base, 'UNEXPECTED_APPROVAL', 'This action does not require an approval.');
+  }
+  if (requiresApproval) {
     const approvalIsValid = approval &&
       approval.status === 'APPROVED' && quorumSatisfied(mandate, approval) &&
       approval.mandateId === mandate.id &&
       approval.agentId === request.agentId &&
       approval.action === request.action &&
       approval.resource === request.resource &&
+      sameContext(approval.context, request.context) &&
       (!approval.expiresAt || now.getTime() < Date.parse(approval.expiresAt));
 
     if (!approvalIsValid) {

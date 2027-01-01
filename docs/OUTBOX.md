@@ -23,7 +23,7 @@ The core remains handler-neutral. A deployment starts the worker only with an ex
 13. **Errors are sanitized.** Attempts store only an uppercase machine-safe code. Exception messages, provider bodies, secrets, and stack traces are not persisted.
 14. **Attempt history is append-only.** PostgreSQL rejects updates and deletion of `outbox_attempts`.
 15. **Backlog observation is bounded.** Due, stale, and dead-letter samples use capped indexed queries.
-16. **The worker has no API or migration authority.** It uses no API credential, checks migrations 002 and 009, and never applies migrations.
+16. **The worker has no API or migration authority.** It uses no API credential, checks migrations 002, 009 and 017, and never applies migrations.
 17. **Dead letters are never reset in place.** Controlled replay creates a fresh pending message and immutable replay record.
 18. **One replacement per source.** Replay chains are linear and cannot fork.
 19. **Replay is optimistic and idempotent.** Operators supply the observed attempt count and a payload-bound replay key.

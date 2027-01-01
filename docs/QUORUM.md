@@ -49,4 +49,6 @@ The same policy applies to all actions in `approvalRequiredActions`. The roster 
 
 ## Deployment
 
-Apply migration `016_approval_quorum` before starting the updated API. Drain older writers before enabling policies. Older clients must understand a successful decision response can still be pending. The down migration refuses to discard a policy. Use a forward correction once a protected mandate exists.
+Apply migration `018_approval_context` before starting the updated API. Drain older writers before enabling policies. Older clients must understand a successful decision response can still be pending. The down migration refuses to discard a policy. Use a forward correction once a protected mandate exists.
+
+Migration 016 introduced the policy. Migration 018 binds the exact reviewed [context](POLICY.md) to the action. Show reviewers the context as well as the summary. Send identical attributes when requesting authorization again. A different request cannot consume the votes.

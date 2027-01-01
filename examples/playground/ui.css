@@ -1,0 +1,23 @@
+*{box-sizing:border-box}body{margin:0;background:#f6f7f8;color:#15171a;font:16px/1.5 system-ui,sans-serif}header,nav,h2,.row{display:flex;align-items:center;gap:14px}
+header{background:white;padding:12px max(5%,(100% - 1140px)/2);border-bottom:1px solid #dedfe2}
+header img{width:164px}header span{margin-right:auto;color:#51575e;font-size:14px}header button{margin-left:auto}
+main{width:min(90%,1140px);margin:auto;padding-bottom:48px}nav{gap:30px;border-bottom:1px solid #d6d8dc;margin-bottom:42px}
+nav a{padding:18px 0 14px;text-decoration:none;font-weight:600;color:#5e636c;border-bottom:3px solid transparent}
+nav a[aria-current=true]{border-color:#de291a;color:black}
+h1{letter-spacing:-.045em;line-height:1.15;font-size:clamp(32px,4vw,48px);margin:6px 0}p{color:#525861;margin:8px 0 22px}
+.eyebrow{font:bold 13px monospace;color:#b42416;letter-spacing:.08em;margin:0}
+.grid{display:grid;grid-template-columns:1fr 1.13fr;gap:22px;align-items:start}
+article,#routes{min-width:0;background:white;border:1px solid #dddfe3;border-radius:14px;padding:24px}
+h2{font-size:21px;letter-spacing:-.02em;margin:0;justify-content:space-between;flex-wrap:wrap}
+output,small{font:600 13px monospace;background:#f0f1f3;padding:5px 10px;border-radius:6px}
+output[data-phase=PENDING],output[data-phase=DENY],output[data-phase=REJECTED]{color:#ac2214;background:#fff0ed}
+output[data-phase=VERIFIED],output[data-phase=APPROVED]{background:#e2f7ee;color:#14533a}
+button,input{font:inherit;padding:9px 14px;background:white;border-radius:8px;border:1px solid #cbced3}
+button{font-size:14px;font-weight:600;cursor:pointer}button.primary{background:#15171a;color:white;border-color:#15171a}
+button:hover,button:focus-visible{outline:2px solid #da2918;outline-offset:1px}button:disabled{opacity:.5}
+.row,details{border-top:1px solid #e6e7e9;padding:14px 0}.row strong{margin-right:auto}
+summary{cursor:pointer;font:14px/1.6 monospace;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#15171a;color:white;border-radius:8px;padding:16px;font:13px/1.65 monospace}
+#trace{max-height:420px;overflow:auto}#message{margin:18px 0 0;font-size:14px}
+input{width:100%;margin-bottom:20px}a{color:#af2014}
+@media(max-width:820px){.grid{grid-template-columns:100%}header span{display:none}header img{width:134px}article{padding:16px}.row{gap:8px}button{padding:9px 11px}nav{margin-bottom:26px}}

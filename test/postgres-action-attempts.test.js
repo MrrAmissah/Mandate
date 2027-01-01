@@ -42,7 +42,7 @@ postgresTest('PostgreSQL permits exactly one reservation for an ALLOW decision',
        VALUES ($1,$2,$3,'ACTIVE','principal_pg','agent_pg','One protected write',
          $4,$5,$6,$6,$7,$8,$9,5,1,0,$8)`,
       [tenantId, environment, mandateId, JSON.stringify(['github:repo']),
-        JSON.stringify(['repository.write']), JSON.stringify([]), JSON.stringify({}),
+        JSON.stringify(['repository.write']), JSON.stringify([]), JSON.stringify({ max: { rows: 5 } }),
         now.toISOString(), '2030-01-01T00:00:00.000Z']
     );
     await pool.query(
@@ -51,7 +51,7 @@ postgresTest('PostgreSQL permits exactly one reservation for an ALLOW decision',
          reason_code, reason, approval_id, evaluated_at, request_id)
        VALUES ($1,$2,$3,$4,'agent_pg','repository.write','github:repo',$5,'ALLOW',
          'ACTION_ALLOWED','The action is allowed.',NULL,$6,'req_pg_authorize')`,
-      [tenantId, environment, decisionId, mandateId, JSON.stringify({}), now.toISOString()]
+      [tenantId, environment, decisionId, mandateId, JSON.stringify({ rows: 3 }), now.toISOString()]
     );
 
     const authentication = { tenantId, environment, credentialId, scopes: ['action_attempts:write'] };

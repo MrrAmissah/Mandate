@@ -1,0 +1,11 @@
+{
+  "name": "@mandate-api/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": { ".": { "types": "./index.d.ts", "import": "./index.js" } },
+  "files": ["index.d.ts", "index.js", "integrations.js", "response.js"],
+  "engines": { "node": ">=22" },
+  "license": "Apache-2.0"
+}

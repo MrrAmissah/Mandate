@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { DomainError } from '../domain/errors.js';
 
 export const API_SCOPES = Object.freeze({
+  WEBHOOKS_READ: 'webhooks:read',
+  WEBHOOKS_WRITE: 'webhooks:write',
   MANDATES_READ: 'mandates:read',
   MANDATES_WRITE: 'mandates:write',
   APPROVALS_READ: 'approvals:read',

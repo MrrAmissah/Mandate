@@ -1,3 +1,4 @@
+import { actionContext } from './action-context.js';
 import { randomUUID } from 'node:crypto';
 import { DomainError } from './errors.js';
 import { assertObject, optionalIsoDate, requiredString } from './validate.js';
@@ -91,6 +92,7 @@ export function createApprovalRequest(input, now = new Date()) {
     action: requiredString(input.action, 'action'),
     resource: requiredString(input.resource, 'resource'),
     summary: requiredString(input.summary, 'summary'),
+    context: actionContext(input.context),
     status: 'PENDING',
     requestedAt: now.toISOString(),
     expiresAt,

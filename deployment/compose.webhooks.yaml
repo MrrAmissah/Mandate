@@ -1,0 +1,14 @@
+# Optional overlay. Only the worker receives the destination and signing secret.
+services:
+  api:
+    environment:
+      MANDATE_WEBHOOK_ENDPOINT_ID: ${MANDATE_WEBHOOK_ENDPOINT_ID:?Set the approved endpoint ID}
+  outbox:
+    environment:
+      MANDATE_WEBHOOK_URL: ${MANDATE_WEBHOOK_URL:?Set the approved HTTPS URL}
+      MANDATE_WEBHOOK_SECRET_FILE: /run/secrets/webhook-secret
+    secrets:
+      - webhook-secret
+secrets:
+  webhook-secret:
+    file: ${MANDATE_WEBHOOK_SECRET_FILE:?Set the webhook signing secret path}

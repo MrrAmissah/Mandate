@@ -2,6 +2,16 @@
 
 The roadmap is ordered by trust dependency. A later phase must not be treated as complete while an earlier security boundary remains simulated.
 
+## Release overview
+
+| Area | Development branch | Remaining evidence |
+|---|---|---|
+| Authorization and approvals | Quorum, immutable evidence, exact context and deterministic limits | Verify upgrade with representative existing policies |
+| Notifications | Signed approval events, scoped configuration, retries and replay controls | Exercise a real controlled HTTPS receiver |
+| Integrations | GitHub creation adapter, local MCP server and A2A host mapping | Live provider confirmation and framework compatibility tests |
+| Developer tools | Node.js, TypeScript, Python, receipt CLI and local playground | Package release checks and user feedback |
+| Operations | Recovery drills, role separation, process limits and metrics | Image verification, deployment exercise and independent review |
+
 ## Phase 0 — domain kernel
 
 Status: merged.
@@ -337,7 +347,7 @@ This phase must not weaken canonical JSON verification or the append-only correc
 
 ## Phase 4 — approval operations
 
-Status: Phase 4A assignment authority, Phase 4B authority-scoped inbox, Phase 4C database-time approval expiry, and Phase 4D immutable approval evidence are implemented. Phase 4E adds fixed-electorate multi-party approval on the development branch.
+Status: The development branch covers assignments, inbox, expiry, immutable evidence, quorum and context-bound decisions. Notification delivery must still be proven against a controlled HTTPS receiver.
 
 ### Phase 4A — approval assignment model
 
@@ -500,3 +510,12 @@ Exit gate:
 - at least one real protected workflow runs end to end;
 - integrations translate to canonical resources and actions;
 - connector-specific behavior never bypasses core evaluation.
+
+
+## Phase 6 — developer adoption
+
+Run the [examples](INTEGRATIONS.md) and [Python client](../packages/python/README.md) against a local server. The playground demonstrates the lifecycle with temporary identities. Before publishing packages, check installability, verify release artifacts and document compatibility. The sample review screen does not provide production account management.
+
+## Phase 7 — production qualification
+
+Test the built image as its runtime user. Review dependency and container findings and retain the SBOM and build provenance. Exercise TLS, network isolation, telemetry, incident response, secret rotation, restoration, failover and load under realistic conditions. Record recovery objectives and measured results. Require independent security review and a controlled live integration before enabling consequential actions.

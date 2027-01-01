@@ -25,10 +25,10 @@ test('approval expiry executable handles signals, starts health, closes resource
   assert.doesNotMatch(source, /console\.error\(error\)|error\.message|error\.stack/);
 });
 
-test('approval expiry runtime checks migration 014 without applying migrations or using API keys', async () => {
+test('approval expiry runtime checks migration 017 without applying migrations or using API keys', async () => {
   const source = await readFile(processPath, 'utf8');
   assert.match(source, /assertApprovalExpirySchema/);
-  assert.match(source, /014_approval_expiry/);
+  assert.match(source, /017_webhook_subscriptions/);
   assert.doesNotMatch(source, /applyMigrations|MANDATE_API_KEY/);
   assert.match(source, /DATABASE_URL is required/);
   assert.match(source, /MANDATE_APPROVAL_EXPIRY_WORKER_ID is required in live environments/);

@@ -25,7 +25,8 @@
     "verify:local": "bash scripts/verify-local.sh",
     "check:syntax": "node scripts/check-syntax.js",
     "migrate": "node scripts/migrate.js",
-    "test:postgres": "node --test --test-concurrency=1 test/postgres-*.test.js"
+    "test:postgres": "node --test --test-concurrency=1 test/postgres-*.test.js",
+    "playground": "node examples/playground/server.js"
   },
   "license": "Apache-2.0",
   "dependencies": {

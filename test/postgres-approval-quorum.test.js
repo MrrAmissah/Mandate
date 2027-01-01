@@ -89,13 +89,15 @@ async function exercise(t, postgres) {
   assert.equal((await create({ requiredApprovals: 1 })).error.code, 'INVALID_REQUEST');
   const expires = await create({ expiresAt: new Date(Date.now() + 1800).toISOString() });
   assert.equal((await vote(expires.id, 'alice')).status, 'PENDING');
-  const { id } = await create();
+  const context = { rows: 5, selection: { columns: ['id', 'total'], archived: false } };
+  const { id } = await create({ context });
   assert.ok(id);
   if (postgres) {
     const update = sql => store.pool.query(
       'UPDATE mandate.approvals SET ' + sql + ' WHERE tenant_id=$1 AND environment=$2 AND id=$3',
       [owner.tenantId, owner.environment, id]);
     await assert.rejects(update("status='APPROVED', decided_at=now(), decided_by='fake', decided_by_approver_id='fake'"));
+    await assert.rejects(update("context='{}'"), /immutable/);
     await assert.rejects(update('approval_policy=NULL'), /immutable/);
     const pending = await store.get('approvals', owner, id);
     const assignment = await call('approvals/' + id + '/assignment', null);
@@ -117,6 +119,8 @@ async function exercise(t, postgres) {
   assert.equal((await vote(id, 'alias')).error.code, 'APPROVAL_ALREADY_VOTED');
   assert.equal((await call('approval-inbox', null, 'alice')).data.length, 0);
   const item = await call('approval-inbox/' + id, null, 'bob');
+  assert.deepEqual(item.context, context);
+  assert.deepEqual((await call('approval-inbox', null, 'bob')).data.find(row => row.id === id).context, context);
   assert.equal(item.requiredApprovals, 2);
   assert.equal(item.approvalsReceived, 1);
   assert.equal(item.actionable, true);
@@ -133,7 +137,20 @@ async function exercise(t, postgres) {
   assert.equal(durable.votes.length, 2);
   assert.equal(durable.votes[0].reason, 'Reviewed by alice');
   assert.equal((await call('approvals/' + id, null)).votes, undefined);
-  const outcomes = await Promise.all([authorize(id), authorize(id)]);
+  for (const changed of [{}, { ...context, rows: 6 },
+    { ...context, selection: { columns: ['total', 'id'], archived: false } }]) {
+    const denied = await call('authorize', { ...request, approvalId: id, context: changed });
+    assert.equal(denied.outcome, 'REQUIRE_APPROVAL');
+    assert.equal((await store.get('approvals', owner, id)).status, 'APPROVED');
+    if (postgres) {
+      await assert.rejects(store.pool.query(
+        "UPDATE mandate.approvals SET status='CONSUMED', consumed_at=now(), consumed_by_decision_id=$1 WHERE id=$2",
+        [denied.id, id]), /matching decision/);
+    }
+  }
+  const matching = () => call('authorize', { ...request, approvalId: id,
+    context: { selection: { archived: false, columns: ['id', 'total'] }, rows: 5 } });
+  const outcomes = await Promise.all([matching(), matching()]);
   assert.equal(outcomes.filter(x => x.outcome === 'ALLOW').length, 1);
   const events = (await store.list('auditEvents', owner)).filter(e => e.objectId === id);
   for (const type of ['approval.vote_recorded','approval.decided']) {

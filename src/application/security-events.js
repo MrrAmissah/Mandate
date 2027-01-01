@@ -1,3 +1,4 @@
+import { queueNotification } from '../webhooks/subscriptions.js';
 import { randomUUID } from 'node:crypto';
 
 export async function recordSecurityEvent({
@@ -49,5 +50,6 @@ export async function recordSecurityEvent({
     createdAt
   });
 
+  await queueNotification(transaction, ownership, auditEvent);
   return auditEvent;
 }

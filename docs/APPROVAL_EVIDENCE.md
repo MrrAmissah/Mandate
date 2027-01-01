@@ -87,7 +87,7 @@ Prefer stable external identifiers or durable HTTPS resource locations plus an o
 
 Decision comment and evidence live on the approval row, while the matching audit event remains in the append-only audit stream. Both are part of the existing recovery-critical dataset.
 
-Current backup/restore verification requires migration `016_approval_quorum` and the real PostgreSQL recovery drill proves a decided approval's comment and evidence survive the same snapshot/restore boundary as approval authority, receipts, signing keys, idempotency and outbox state.
+Current backup/restore verification requires migration `018_approval_context` and the real PostgreSQL recovery drill proves a decided approval's comment and evidence survive the same snapshot/restore boundary as approval authority, receipts, signing keys, idempotency and outbox state.
 
 ## Fixed approval thresholds
 

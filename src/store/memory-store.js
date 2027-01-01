@@ -1,6 +1,7 @@
 import { DomainError } from '../domain/errors.js';
 
 const ENTITY_KINDS = Object.freeze([
+  'webhookSubscriptions',
   'apiCredentials',
   'mandates',
   'approvals',
@@ -22,6 +23,7 @@ const APPROVAL_OPERATION_MAPS = Object.freeze([
 
 function newState() {
   return {
+    webhookSubscriptions: new Map(),
     apiCredentials: new Map(),
     mandates: new Map(),
     approvals: new Map(),

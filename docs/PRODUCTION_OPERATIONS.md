@@ -83,7 +83,7 @@ Changing a worker health bind to a routable interface does not make the endpoint
 ### API
 
 - `/health/live`: Node.js can serve the probe. It does not claim PostgreSQL is usable.
-- `/health/ready`: PostgreSQL answered within the bounded readiness timeout and migration `016_approval_quorum` is present.
+- `/health/ready`: PostgreSQL answered within the bounded readiness timeout and migration `018_approval_context` is present.
 - Supervisors/load balancers route only while readiness succeeds.
 
 ### Action-attempt expiry worker
@@ -238,14 +238,14 @@ If PostgreSQL is unavailable:
 - preserve logs and the last successful backup metadata;
 - restore only into an explicitly disposable `mandate_restore_*` target during a drill.
 
-`docs/DATABASE_RECOVERY.md` is the executable recovery procedure. Current repository recovery proof requires migration 016 and covers snapshot-consistent dump/restore, migration continuity, idempotent API replay, approval authority/deadline state, historical receipt verification, and outbox/dead-letter continuity. A production provider must still supply durable storage, backup scheduling, point-in-time recovery where required, geographic policy, and measured RPO/RTO.
+`docs/DATABASE_RECOVERY.md` is the executable recovery procedure. Current repository recovery proof requires migration 018 and covers snapshot-consistent dump/restore, migration continuity, idempotent API replay, approval authority/deadline state, historical receipt verification, and outbox/dead-letter continuity. A production provider must still supply durable storage, backup scheduling, point-in-time recovery where required, geographic policy, and measured RPO/RTO.
 
 ## 10. Rollout and rollback
 
 Promote one immutable image digest between environments. Before routing traffic:
 
 1. run migrations with the migration identity;
-2. require migration `016_approval_quorum`;
+2. require migration `018_approval_context`;
 3. run database-role configuration and require success;
 4. start API, action-attempt expiry, approval-expiry and outbox workers under their restricted identities;
 5. require readiness on every long-running process;
@@ -285,3 +285,19 @@ Before consequential production use, a deployment still has to supply and verify
 - image vulnerability scanning, SBOM/provenance and release promotion controls.
 
 Those are deployment decisions. The Mandate core remains provider-neutral.
+
+## HTTP admission and decision telemetry
+
+The API process defaults to 200 requests per second with a one-second burst and 64 concurrent handlers. Configure `MANDATE_HTTP_REQUESTS_PER_SECOND` (1–100000) and `MANDATE_HTTP_MAX_ACTIVE` (1–10000). HTTP 429 has a one-second Retry-After value. Preserve the original idempotency key and body across retries. The limits cover health probes too. Monitor saturation separately so overload does not cause a restart loop.
+
+These are process limits. Apply per-client quotas, connection limits, TLS and trusted proxy policy at ingress. Ignore caller-supplied forwarding headers. The application caps connections at 1024, headers at 16 KiB, header reception at 10 seconds and request reception at 30 seconds. Request timeouts do not cancel a transaction already executing. The memory reference server binds to loopback by default.
+
+Forward JSON stdout events to a restricted log sink. Filter for `authorization.response` and aggregate by outcome and reason. Each `authorization.responses_total` snapshot contains process-local counters for ALLOW, DENY and REQUIRE_APPROVAL. Take reset-aware differences per instance over consecutive minutes before summing. Counts include idempotent responses. Use the audit log for distinct decisions. Do not index input context, keys or receipt bodies.
+
+Before a rollout, exercise a denied action, a review and an allowed action. Compare their counters with the audit trail. Correlate rising denials with key changes and policy releases. Investigate growing pending backlogs against the expiry-worker metrics. Verify the alert path with a synthetic incident and record acknowledgement and restore times.
+
+### Repeatable pre-release checks
+
+Run `node scripts/check-local-load.js` for 180 synthetic decisions at concurrency 12 against an isolated loopback runtime. It asserts all three outcomes and reports p95 response time. This catches local regressions. Measure sustained capacity, pool contention and tail latency separately on a realistic PostgreSQL staging deployment.
+
+The local gate also checks that npm can generate a CycloneDX inventory. To retain a release copy, run `npm sbom --sbom-format=cyclonedx --omit=dev --package-lock-only > runtime-sbom.json` outside the source tree or redirect to an artifact directory. The lockfile inventory excludes operating system packages. Scan the final container separately and retain findings, image digest and signed build provenance with the release.

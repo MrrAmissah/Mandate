@@ -3,7 +3,7 @@ import { ApprovalExpiryWorker } from './approval-expiry-worker.js';
 import { createApprovalExpiryHealthServer } from './approval-expiry-health.js';
 import { createPostgresPool, PostgresStore } from '../store/postgres-store.js';
 
-const REQUIRED_MIGRATION = '014_approval_expiry';
+const REQUIRED_MIGRATION = '017_webhook_subscriptions';
 
 function integer(value, fallback, { name, minimum, maximum }) {
   const parsed = value === undefined ? fallback : Number(value);

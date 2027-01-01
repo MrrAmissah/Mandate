@@ -1,3 +1,4 @@
+import { activeSubscription, changeSubscription, recentDeliveries } from '../webhooks/subscriptions.js';
 import { recordSecurityEvent } from '../application/security-events.js';
 import { reserveActionAttempt } from '../application/action-attempt-service.js';
 import {
@@ -65,7 +66,11 @@ export function createRuntimeHandler(runtime) {
       ? routeMatch(url.pathname, '/v1/receipts/:id/supersede')
       : null;
     const handlesActionAttempt = actionAttemptRoute(method, url.pathname);
-    if (!isDiscovery && !isVerification && !isReceiptIssuance && !receiptSupersession && !handlesActionAttempt) {
+    const webhookRoot = url.pathname === '/v1/webhook-subscriptions';
+    const webhook = /^\/v1\/webhook-subscriptions\/(whs_[a-f0-9-]{36})\/(disable|deliveries)$/.exec(url.pathname);
+    const webhookRead = method === 'GET' && (webhookRoot || webhook?.[2] === 'deliveries');
+    const webhookWrite = method === 'POST' && (webhookRoot || webhook?.[2] === 'disable');
+    if (!webhookRead && !webhookWrite && !isDiscovery && !isVerification && !isReceiptIssuance && !receiptSupersession && !handlesActionAttempt) {
       return application(request, response);
     }
 
@@ -88,6 +93,37 @@ export function createRuntimeHandler(runtime) {
 
       const authentication = await runtime.authenticator.authenticate(request.headers['x-api-key']);
       const ownership = ownershipFrom(authentication);
+
+      if (webhookRead) {
+        requireScope(authentication, API_SCOPES.WEBHOOKS_READ);
+        if (webhookRoot) return respond(200, { active: await activeSubscription(runtime.store, ownership) });
+        return respond(200, { items: await recentDeliveries(runtime.store, ownership, webhook[1]) });
+      }
+
+      if (webhookWrite) {
+        requireScope(authentication, API_SCOPES.WEBHOOKS_WRITE);
+        const body = await readJson(request);
+        const key = request.headers['idempotency-key'];
+        if (!key || key.length > 255 || !body || typeof body !== 'object' || Array.isArray(body)
+          || (webhookRoot ? Object.keys(body).length !== 1 || typeof body.endpointId !== 'string'
+            || !/^whe_[a-f0-9]{64}$/.test(body.endpointId) : Object.keys(body).length !== 0)) {
+          throw new DomainError('INVALID_REQUEST', 'Provide an idempotency key and only the documented subscription fields.');
+        }
+        const subscription = await idempotentMutation({
+          runtime, ownership, scope: (webhookRoot ? 'subscribe-webhook:' : 'disable-webhook:') + authentication.credentialId, key,
+          fingerprint: requestFingerprint({ method, pathname: url.pathname, body }),
+          execute: async transaction => {
+            const row = await changeSubscription(transaction, ownership, runtime.webhookEndpoint, body, webhook?.[1]);
+            await recordSecurityEvent({
+              transaction, ownership, authentication, requestId,
+              type: webhookRoot ? 'webhook.subscribed' : 'webhook.disabled',
+              objectType: 'webhook_subscription', objectId: row.id, data: { endpointId: row.endpointId }
+            });
+            return row;
+          }
+        });
+        return respond(webhookRoot ? 201 : 200, subscription);
+      }
 
       if (isVerification) {
         requireScope(authentication, API_SCOPES.RECEIPTS_READ);

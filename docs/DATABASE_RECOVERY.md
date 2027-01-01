@@ -29,7 +29,7 @@ When the process environment is prepared directly rather than by the production 
 
 The command:
 
-1. verifies migration `016_approval_quorum`;
+1. verifies migration `018_approval_context`;
 2. opens one read-only repeatable-read transaction and exports its PostgreSQL snapshot;
 3. captures the ordered migration registry and critical durable-state row counts inside that snapshot;
 4. gives the same exported snapshot to `pg_dump`, so the manifest and dump describe the same recovery point even while normal writes continue;
@@ -62,7 +62,7 @@ The drill:
 1. verifies the manifest belongs to the selected artifact;
 2. recalculates and compares SHA-256 before restore;
 3. runs `pg_restore` in direct-database mode against only the explicitly disposable target, with `--clean --if-exists --exit-on-error --no-owner --no-privileges`;
-4. reloads the migration registry and requires migration 016;
+4. reloads the migration registry and requires migration 018;
 5. verifies exact row counts for every inventoried critical table, including approval identity, credential binding, assignment, eligibility, deadline-expiry and audit evidence.
 
 The PostgreSQL CI drill goes beyond row counts. It creates an isolated source database, performs a normal idempotent Mandate API mutation, registers a real Ed25519 signing key, stores a signed receipt, creates real approval authority state, and records dead-letter evidence. During backup it performs another source write only after the exported snapshot exists. After restoring into a fresh `mandate_restore_*` database, CI proves that:

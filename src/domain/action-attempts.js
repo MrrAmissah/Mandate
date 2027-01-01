@@ -1,3 +1,4 @@
+import { satisfiesConstraints } from './constraints.js';
 import { randomUUID } from 'node:crypto';
 import { DomainError } from './errors.js';
 import { assertObject, requiredString } from './validate.js';
@@ -50,6 +51,10 @@ export function createReservedActionAttempt({
   }
   if (mandate.validUntil && Date.parse(mandate.validUntil) <= now.getTime()) {
     throw new DomainError('MANDATE_NOT_ACTIVE', 'The underlying mandate is no longer active.', 409);
+  }
+
+  if (!satisfiesConstraints(mandate.constraints, decision.context)) {
+    throw new DomainError('CONSTRAINT_NOT_MET', 'The decision does not satisfy the mandate constraints.', 409);
   }
 
   const reservedAt = now.toISOString();

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mandate • Local playground</title><link rel="stylesheet" href="/ui.css"><script src="/ui.js" defer></script></head>
+<body><header><img src="/logo.png" alt="Mandate"><span>Local sandbox</span><button data-command="reset">Reset session</button></header>
+<main><nav><a href="#run">Playground</a><a href="#reference">API reference</a></nav>
+<section id="run">
+<p class="eyebrow">REPORTS / WEEKLY TOTALS</p>
+<h1>Review an agent action</h1>
+<p>Try a two-person approval or a blocked deletion. All data stays in memory.</p>
+<div class="grid"><article><h2>Report agent <output aria-live="polite" id="phase">Loading</output></h2>
+<p>Export requires two of three reviewers. A single rejection ends the request. Deletion is always denied.</p>
+<div id="actions"></div><p id="message" role="status"></p></article>
+<article><h2>API activity <small id="count"></small></h2><p>Open a call to inspect the request and response.</p>
+<div id="trace"></div></article></div></section>
+<section id="reference" hidden><p class="eyebrow">DEVELOPER TOOLS</p><h1>API reference</h1>
+<p>Search operations or open the <a href="/openapi.yaml">OpenAPI contract</a> for schemas and response codes.</p>
+<input type="search" id="filter" placeholder="Filter by path, method or summary" aria-label="Filter operations"><div id="routes"></div></section>
+</main></body></html>

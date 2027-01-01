@@ -23,6 +23,7 @@ function check(path) {
 
 const files = [
   ...await collect('src'),
+  ...await collect('examples'),
   ...await collect('scripts'),
   ...await collect('packages')
 ]

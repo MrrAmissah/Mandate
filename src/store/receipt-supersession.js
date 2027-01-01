@@ -12,11 +12,12 @@ function receiptFromRow(row) {
 
 export async function lockReceiptForSupersession(transaction, ownership, receiptId) {
   if (!isPostgres(transaction)) return transaction.get('receipts', ownership, receiptId);
+  // Lock the logical chain head, without UPDATE privileges on immutable receipts.
   const result = await queryable(transaction).query(
-    `SELECT payload, signature
+    `SELECT payload, signature, pg_advisory_xact_lock(hashtextextended(
+        'mandate:supersede:' || tenant_id || ':' || environment || ':' || id, 0))
      FROM mandate.receipts
-     WHERE tenant_id = $1 AND environment = $2 AND id = $3
-     FOR UPDATE`,
+     WHERE tenant_id = $1 AND environment = $2 AND id = $3`,
     [ownership.tenantId, ownership.environment, receiptId]
   );
   return receiptFromRow(result.rows[0]);

@@ -41,7 +41,7 @@ async function listResponse(store, ownership, kind, url, timestampField) {
   return paginate(await store.list(kind, ownership), { ...page, timestampField });
 }
 
-export function createApp({ store, signer, apiKey, authenticator, now = () => new Date() }) {
+export function createApp({ store, signer, apiKey, authenticator, decisionMetrics, now = () => new Date() }) {
   const apiAuthenticator = configuredAuthenticator({ authenticator, apiKey });
 
   return async function handler(request, response) {
@@ -262,6 +262,7 @@ export function createApp({ store, signer, apiKey, authenticator, now = () => ne
             return evaluated;
           }
         });
+        try { decisionMetrics?.observe(decision); } catch { /* telemetry cannot alter a committed decision */ }
         return respond(200, decision);
       }
 

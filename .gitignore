@@ -4,3 +4,7 @@ coverage/
 artifacts/
 .DS_Store
 *.log
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/

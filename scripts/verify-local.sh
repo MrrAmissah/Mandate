@@ -8,7 +8,7 @@ if [[ $# -gt 1 || ( $mode != --full && $mode != --no-image ) ]]; then
   exit 2
 fi
 unset DATABASE_URL PGDATABASE PGHOST PGPORT PGUSER PGPASSWORD PGSERVICE PGOPTIONS
-for tool in node npm initdb pg_ctl pg_dump pg_restore; do
+for tool in node python3 npm initdb pg_ctl pg_dump pg_restore; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 for tool in initdb pg_ctl pg_dump pg_restore; do
@@ -38,10 +38,12 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir "$tmp/source"
-cp -R .github .dockerignore .env.example Dockerfile LICENSE README.md assets deployment docs examples migrations openapi openapi.yaml package*.json packages scripts src test "$tmp/source/"
+cp -R CONTRIBUTING.md .github .dockerignore .env.example Dockerfile LICENSE README.md assets deployment docs examples migrations openapi openapi.yaml package*.json packages scripts src test "$tmp/source/"
 cd "$tmp/source"
 npm ci --ignore-scripts --no-audit --no-fund
 npm run check
+node scripts/check-local-load.js
+npm sbom --sbom-format=cyclonedx --omit=dev --package-lock-only > "$tmp/runtime-sbom.json"
 npm run package:receipt-verifier
 
 port=$(node -e "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
@@ -78,7 +80,7 @@ printf '%s' 'fixture-api-key' > "$fixture_dir/api-key"
 printf '%s' 'fixture-private-key' > "$fixture_dir/private-key"
 printf '%s' 'fixture-public-key' > "$fixture_dir/public-key"
 printf '%s\n' 'export default {};' > "$fixture_dir/outbox-handlers.js"
-MANDATE_IMAGE="$image" \
+export MANDATE_IMAGE="$image" \
 MANDATE_TENANT_ID=ten_ci \
 MANDATE_TENANT_NAME='CI tenant' \
 MANDATE_API_CREDENTIAL_ID=key_ci \
@@ -95,5 +97,9 @@ MANDATE_APPROVAL_EXPIRY_DATABASE_URL_FILE="$fixture_dir/database-url" \
 MANDATE_OUTBOX_DATABASE_URL_FILE="$fixture_dir/database-url" \
 MANDATE_API_KEY_SECRET_FILE="$fixture_dir/api-key" \
 MANDATE_PRIVATE_KEY_SECRET_FILE="$fixture_dir/private-key" \
-MANDATE_PUBLIC_KEY_SECRET_FILE="$fixture_dir/public-key" \
+MANDATE_PUBLIC_KEY_SECRET_FILE="$fixture_dir/public-key"
 "${compose[@]}" -f deployment/compose.production.yaml config --quiet
+MANDATE_WEBHOOK_ENDPOINT_ID="whe_$(printf '%064d' 0)" \
+MANDATE_WEBHOOK_URL=https://example.org/mandate \
+MANDATE_WEBHOOK_SECRET_FILE="$fixture_dir/api-key" \
+"${compose[@]}" -f deployment/compose.production.yaml -f deployment/compose.webhooks.yaml config --quiet

@@ -96,3 +96,31 @@ test('resource wildcards remain scoped to the delegated prefix', () => {
   assert.equal(decision.outcome, 'DENY');
   assert.equal(decision.reasonCode, 'RESOURCE_OUT_OF_SCOPE');
 });
+
+test('constraints fail closed, use strict types and never consume an unrelated approval', () => {
+  const mandate = baseMandate({ constraints: { equals: { region: 'west', reviewed: true }, max: { rows: 25 } } });
+  const valid = { region: 'west', reviewed: true, rows: 25 };
+  const request = { mandateId: mandate.id, agentId: mandate.agentId, resource: 'github:MrrAmissah/demo', action: 'repository.read' };
+  const evaluate = (context, extra = {}) => evaluateAuthorization({
+    request: { ...request, context, ...extra }, mandate, now: fixedNow
+  });
+  assert.equal(evaluate(valid).outcome, 'ALLOW');
+  for (const attrs of [{}, { rows: 26 }, { rows: '1' }, { rows: 0.5 }, { reviewed: 1 }, { region: 'West' }]) {
+    assert.equal(evaluate(Object.keys(attrs).length ? { ...valid, ...attrs } : {}).reasonCode, 'CONSTRAINT_NOT_MET');
+  }
+  assert.equal(evaluate(valid, { approvalId: 'apr_other' }).reasonCode, 'UNEXPECTED_APPROVAL');
+  for (const constraints of [{ unknown: {} }, { equals: {} }, { max: { n: 1.5 } }, null]) {
+    assert.throws(() => baseMandate({ constraints }));
+    mandate.constraints = constraints;
+    assert.equal(evaluate(valid).outcome, 'DENY');
+  }
+});
+
+test('glob segments stay ordered and consume distinct input', async () => {
+  const { matchesPattern } = await import('../src/domain/patterns.js');
+  assert.equal(matchesPattern('ab*bc', 'abc'), false);
+  assert.equal(matchesPattern('a**b.c*', 'ab.c'), true);
+  assert.equal(matchesPattern('a**b.c*', 'abxc'), false);
+  assert.equal(matchesPattern('a*b', 'a\nb'), false);
+  assert.equal(matchesPattern('*a'.repeat(2000) + '*z*', 'a'.repeat(5000)), false);
+});

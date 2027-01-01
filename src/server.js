@@ -1,3 +1,5 @@
+import { createDecisionMetrics } from './application/decision-metrics.js';
+import { withAdmission } from './http/admission.js';
 import { createServer } from 'node:http';
 import { createServerHandler } from './http/server-handler.js';
 import { createRuntime } from './runtime.js';
@@ -8,7 +10,14 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 const runtime = await createRuntime();
-const server = createServer(createServerHandler(runtime));
+const decisionMetrics = createDecisionMetrics(record => console.log(JSON.stringify(record)));
+setInterval(() => console.log(JSON.stringify(decisionMetrics.snapshot())), 60000).unref();
+const server = createServer({
+  headersTimeout: 10000, requestTimeout: 30000, keepAliveTimeout: 5000,
+  connectionsCheckingInterval: 1000, maxHeaderSize: 16384
+}, withAdmission(createServerHandler({ ...runtime, decisionMetrics })));
+server.maxConnections = 1024;
+server.maxRequestsPerSocket = 500;
 let closing = false;
 
 async function shutdown(signal) {
@@ -29,8 +38,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   });
 }
 
-server.listen(port, () => {
-  console.log(`Mandate-API listening on http://localhost:${port}`);
+const host = process.env.MANDATE_BIND_HOST ?? (runtime.mode === 'memory' ? '127.0.0.1' : '0.0.0.0');
+server.listen(port, host, () => {
+  console.log(`Mandate-API listening on http://${host}:${port}`);
   console.log(`Persistence mode: ${runtime.mode}`);
   if (runtime.mode === 'memory') {
     console.warn('The in-memory reference store is not restart-safe.');

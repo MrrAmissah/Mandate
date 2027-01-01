@@ -276,32 +276,46 @@ test('PostgreSQL receipt supersession has one winner, preserves history, and sup
     );
     assert.equal(replayBeforeDown.rowCount, 1);
 
-    const downSql = await readFile(downMigrationUrl, 'utf8');
-    await pool.query(downSql);
-    assert.equal(await supersessionColumnsExist(pool), false);
-    const migrationAfterDown = await pool.query(
-      `SELECT 1 FROM mandate.schema_migrations WHERE version = '007_receipt_supersession'`
-    );
-    assert.equal(migrationAfterDown.rowCount, 0);
-    const replayAfterDown = await pool.query(
-      `SELECT 1 FROM mandate.idempotency_records
-       WHERE tenant_id = $1 AND environment = $2 AND scope LIKE 'supersede-receipt:%'`,
-      [ownership.tenantId, ownership.environment]
-    );
-    assert.equal(replayAfterDown.rowCount, 0);
-    const remainingReceipts = await pool.query(
-      `SELECT payload, signature FROM mandate.receipts
-       WHERE tenant_id = $1 AND environment = $2 AND action_attempt_id = $3`,
-      [ownership.tenantId, ownership.environment, attemptId]
-    );
-    assert.equal(remainingReceipts.rowCount, 1);
-    assert.deepEqual(
-      { ...remainingReceipts.rows[0].payload, signature: remainingReceipts.rows[0].signature },
-      root
-    );
+    // Migration 007 replaces the HTTP metadata trigger. Rehearse its rollback
+    // on one connection, then restore every later migration atomically.
+    const client = await pool.connect();
+    const body = async url => {
+      const sql = (await readFile(url, 'utf8')).trim();
+      assert.ok(sql.startsWith('BEGIN;') && sql.endsWith('COMMIT;'));
+      return sql.slice(6, -7);
+    };
+    try {
+      await client.query('BEGIN');
+      await client.query(await body(downMigrationUrl));
+      assert.equal(await supersessionColumnsExist(client), false);
+      const migrationAfterDown = await client.query(
+        `SELECT 1 FROM mandate.schema_migrations WHERE version = '007_receipt_supersession'`
+      );
+      assert.equal(migrationAfterDown.rowCount, 0);
+      const replayAfterDown = await client.query(
+        `SELECT 1 FROM mandate.idempotency_records
+         WHERE tenant_id = $1 AND environment = $2 AND scope LIKE 'supersede-receipt:%'`,
+        [ownership.tenantId, ownership.environment]
+      );
+      assert.equal(replayAfterDown.rowCount, 0);
+      const remainingReceipts = await client.query(
+        `SELECT payload, signature FROM mandate.receipts
+         WHERE tenant_id = $1 AND environment = $2 AND action_attempt_id = $3`,
+        [ownership.tenantId, ownership.environment, attemptId]
+      );
+      assert.equal(remainingReceipts.rowCount, 1);
+      assert.deepEqual(
+        { ...remainingReceipts.rows[0].payload, signature: remainingReceipts.rows[0].signature },
+        root
+      );
 
-    const reapplied = await applyMigrations(pool, { logger: { log() {} } });
-    assert.deepEqual(reapplied.applied, ['007_receipt_supersession']);
+      await client.query(await body(new URL('../migrations/007_receipt_supersession.up.sql', import.meta.url)));
+      assert.equal(await supersessionColumnsExist(client), true);
+      const restored = await client.query("SELECT 1 FROM mandate.schema_migrations WHERE version = '007_receipt_supersession'");
+      assert.equal(restored.rowCount, 1);
+    } finally {
+      try { await client.query('ROLLBACK'); } finally { client.release(); }
+    }
     assert.equal(await supersessionColumnsExist(pool), true);
   } finally {
     await pool.end();

@@ -63,6 +63,8 @@ services:
         condition: service_completed_successfully
     environment:
       PORT: 8787
+      MANDATE_HTTP_REQUESTS_PER_SECOND: ${MANDATE_HTTP_REQUESTS_PER_SECOND:-200}
+      MANDATE_HTTP_MAX_ACTIVE: ${MANDATE_HTTP_MAX_ACTIVE:-64}
       MANDATE_STORE: postgres
       MANDATE_ENVIRONMENT: live
       MANDATE_TENANT_ID: ${MANDATE_TENANT_ID:?Set MANDATE_TENANT_ID}

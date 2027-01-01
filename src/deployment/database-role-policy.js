@@ -1,5 +1,5 @@
 const RUNTIME_ROLE_IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
-export const DATABASE_ROLE_POLICY_VERSION = '2026-12-21.1';
+export const DATABASE_ROLE_POLICY_VERSION = '2027-01-01.1';
 
 const ROLE_ENVIRONMENT = Object.freeze({
   api: 'MANDATE_DATABASE_API_ROLE',
@@ -21,6 +21,7 @@ const DEFAULT_ROLES = Object.freeze({
 
 const TABLE_GRANTS = Object.freeze({
   api: Object.freeze({
+    webhook_subscriptions: ['SELECT', 'INSERT', 'UPDATE'],
     schema_migrations: ['SELECT'],
     tenants: ['SELECT', 'INSERT', 'UPDATE'],
     api_credentials: ['SELECT', 'INSERT', 'UPDATE'],
@@ -49,6 +50,7 @@ const TABLE_GRANTS = Object.freeze({
     outbox_messages: ['SELECT', 'INSERT']
   }),
   approvalExpiry: Object.freeze({
+    webhook_subscriptions: ['SELECT'],
     schema_migrations: ['SELECT'],
     approvals: ['SELECT', 'UPDATE'],
     approval_assignments: ['SELECT', 'UPDATE'],
@@ -57,6 +59,7 @@ const TABLE_GRANTS = Object.freeze({
     outbox_messages: ['SELECT', 'INSERT']
   }),
   outbox: Object.freeze({
+    webhook_subscriptions: ['SELECT'],
     schema_migrations: ['SELECT'],
     outbox_messages: ['SELECT', 'UPDATE'],
     outbox_attempts: ['SELECT', 'INSERT']
@@ -75,7 +78,7 @@ const TABLE_GRANTS = Object.freeze({
   })
 });
 
-const REQUIRED_MIGRATION = '016_approval_quorum';
+const REQUIRED_MIGRATION = '018_approval_context';
 const POLICY_LOCK_NAME = 'mandate:database-role-policy';
 const SESSION_TERMINATION_TIMEOUT_MS = 5_000;
 

@@ -18,6 +18,7 @@ function approvalFromExpiryRow(row) {
     action: row.action,
     resource: row.resource,
     summary: row.summary,
+    context: row.context,
     status: row.status,
     requestedAt: timestamp(row.requested_at),
     expiresAt: timestamp(row.expires_at),

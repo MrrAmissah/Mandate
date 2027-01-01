@@ -73,7 +73,7 @@ export async function createRuntime({ env = process.env } = {}) {
     const health = createApiHealth({ mode, queryTimeoutMs: healthConfig.queryTimeoutMs });
     await signingKeys.registerActive(signer);
     return {
-      mode, store, signer, signingKeys, health,
+      mode, store, signer, signingKeys, health, webhookEndpoint: { ...ownership, id: env.MANDATE_WEBHOOK_ENDPOINT_ID },
       authenticator: createStaticApiKeyAuthenticator({ apiKey, tenantId, environment, credentialId, scopes }),
       async close() {}
     };
@@ -112,7 +112,7 @@ export async function createRuntime({ env = process.env } = {}) {
   }
 
   return {
-    mode, store, signer, signingKeys, health,
+    mode, store, signer, signingKeys, health, webhookEndpoint: { ...ownership, id: env.MANDATE_WEBHOOK_ENDPOINT_ID },
     authenticator: createStoredApiKeyAuthenticator({ store, hashApiKey, verifyApiKey, assertCredentialUsable }),
     async close() {
       await Promise.all([store.close(), readinessPool.end()]);

@@ -58,6 +58,7 @@ function inboxItem({ approval, assignment, approver, authentication, now }) {
     action: approval.action,
     resource: approval.resource,
     summary: approval.summary,
+    context: structuredClone(approval.context ?? {}),
     status: approval.status,
     requestedAt: approval.requestedAt,
     expiresAt: approval.expiresAt,
@@ -88,6 +89,7 @@ function inboxItemFromRow(row) {
     action: row.action,
     resource: row.resource,
     summary: row.summary,
+    context: row.context,
     status: row.status,
     requestedAt: timestamp(row.requested_at),
     expiresAt: timestamp(row.expires_at),
@@ -139,7 +141,7 @@ export async function listApprovalInbox({
     const result = await view.queryable.query(
       `WITH observed AS (SELECT clock_timestamp() AS now_at)
        SELECT approval.id, approval.mandate_id, approval.agent_id, approval.action,
-              approval.resource, approval.summary, approval.status, approval.requested_at,
+              approval.resource, approval.summary, approval.context, approval.status, approval.requested_at,
               approval.expires_at,
               assignment.id AS assignment_id,
               assignment.source_type AS assignment_source_type,
@@ -233,7 +235,7 @@ export async function getApprovalInboxItem({ view, ownership, authentication, ap
     const result = await view.queryable.query(
       `WITH observed AS (SELECT clock_timestamp() AS now_at)
        SELECT approval.id, approval.mandate_id, approval.agent_id, approval.action,
-              approval.resource, approval.summary, approval.status, approval.requested_at,
+              approval.resource, approval.summary, approval.context, approval.status, approval.requested_at,
               approval.expires_at,
               assignment.id AS assignment_id,
               assignment.source_type AS assignment_source_type,

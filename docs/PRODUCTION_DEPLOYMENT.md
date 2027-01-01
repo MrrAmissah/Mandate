@@ -80,7 +80,7 @@ npm run database:roles
 
 The migration/configuration identity must own or be able to alter every application object in the dedicated database, revoke database/schema/object/default privileges and terminate sessions authenticated as a Mandate runtime role. Configuration is deliberately disruptive and must run before API and worker services start.
 
-The policy fails closed unless migration `016_approval_quorum` is present and every runtime role already exists with safe attributes. Runtime identities may not use PostgreSQL's reserved `pg_` predefined-role namespace. Runtime roles may neither inherit another role nor be inherited by another role. They may not own the database or any object in the dedicated database, including schemas, relations, routines, enums, domains or other user-defined types. Prepared transactions owned by a runtime identity also block configuration.
+The policy fails closed unless migration `018_approval_context` is present and every runtime role already exists with safe attributes. Runtime identities may not use PostgreSQL's reserved `pg_` predefined-role namespace. Runtime roles may neither inherit another role nor be inherited by another role. They may not own the database or any object in the dedicated database, including schemas, relations, routines, enums, domains or other user-defined types. Prepared transactions owned by a runtime identity also block configuration.
 
 ### Quiesced policy application
 
@@ -115,7 +115,7 @@ The API exposes separate unauthenticated operational probes:
 |---|---|
 | `/health` | Compatibility alias for liveness. |
 | `/health/live` | The Node.js process can serve HTTP. It does not claim PostgreSQL is usable. |
-| `/health/ready` | PostgreSQL answered within the configured timeout and migration `016_approval_quorum` is present. Returns `503` while the process is shutting down. |
+| `/health/ready` | PostgreSQL answered within the configured timeout and migration `018_approval_context` is present. Returns `503` while the process is shutting down. |
 
 `MANDATE_API_READINESS_TIMEOUT_MS` defaults to 2,000 ms and is bounded between 100 and 10,000 ms. Readiness uses a dedicated one-connection pool whose client acquisition and SQL execution are both bounded by this value, so an exhausted application pool cannot accumulate unbounded probes. Database failures return only the stable reason `DATABASE_UNAVAILABLE`; SQL and driver messages are never returned. Supervisors and load balancers must use `/health/ready`, not `/health`, before routing traffic.
 
@@ -135,7 +135,7 @@ A trusted outbox handler file must be mounted explicitly. The image ships no wil
 
 ## Approval-expiry service
 
-The approval-expiry process starts only after migration 014 is present. In live environments `MANDATE_APPROVAL_EXPIRY_WORKER_ID` is mandatory. It never consumes `MANDATE_API_KEY` and never applies migrations.
+The approval-expiry process starts only after migration 017 is present. In live environments `MANDATE_APPROVAL_EXPIRY_WORKER_ID` is mandatory. It never consumes `MANDATE_API_KEY` and never applies migrations.
 
 Its PostgreSQL role can:
 
@@ -151,7 +151,7 @@ The worker uses PostgreSQL time and bounded `FOR UPDATE SKIP LOCKED` claims. It 
 
 ## Backup and restore proof
 
-The repository contains executable snapshot-consistent `pg_dump`/`pg_restore` tooling and a real PostgreSQL recovery test. Current recovery proof requires migration `016_approval_quorum` and verifies critical durable-state counts, idempotent API replay, approval authority/deadline/decision-evidence state, historical Ed25519 receipt verification, outbox/dead-letter continuity and exclusion of writes committed after the exported backup snapshot.
+The repository contains executable snapshot-consistent `pg_dump`/`pg_restore` tooling and a real PostgreSQL recovery test. Current recovery proof requires migration `018_approval_context` and verifies critical durable-state counts, idempotent API replay, approval authority/deadline/decision-evidence state, historical Ed25519 receipt verification, outbox/dead-letter continuity and exclusion of writes committed after the exported backup snapshot.
 
 See [`DATABASE_RECOVERY.md`](./DATABASE_RECOVERY.md). This is repository-level recoverability proof, not a production RPO/RTO or provider backup policy. A production owner must still configure durable encrypted backup storage, cadence, retention, PITR where required and production-equivalent recovery exercises.
 

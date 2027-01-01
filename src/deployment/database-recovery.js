@@ -7,8 +7,9 @@ import { createPostgresPool } from '../store/postgres-store.js';
 
 const LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const RESTORE_DATABASE_PATTERN = /^mandate_restore_[a-z0-9_]{1,40}$/;
-const REQUIRED_MIGRATION = '016_approval_quorum';
+const REQUIRED_MIGRATION = '018_approval_context';
 const CRITICAL_TABLES = Object.freeze([
+  'webhook_subscriptions',
   'tenants',
   'api_credentials',
   'mandates',

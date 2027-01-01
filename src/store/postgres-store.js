@@ -96,6 +96,7 @@ function approvalFromRow(row) {
     action: row.action,
     resource: row.resource,
     summary: row.summary,
+    context: row.context,
     status: row.status,
     requestedAt: timestamp(row.requested_at),
     ...(row.approval_policy && { approvalPolicy: row.approval_policy, votes: row.votes }),
@@ -322,15 +323,15 @@ class PostgresView {
               (tenant_id, environment, id, mandate_id, agent_id, action, resource, summary, status,
                requested_at, expires_at, decided_at, decided_by, decision_reason, decision_evidence,
                decided_by_approver_id, expired_at, expiration_reason, expiration_request_id,
-               consumed_at, consumed_by_decision_id, version, approval_policy)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,0,$22)`,
+               consumed_at, consumed_by_decision_id, version, approval_policy, context)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,0,$22,$23)`,
             [
               scope.tenantId, scope.environment, entity.id, entity.mandateId, entity.agentId,
               entity.action, entity.resource, entity.summary, entity.status, entity.requestedAt,
               entity.expiresAt, entity.decidedAt, entity.decidedBy, entity.decisionReason,
               json(entity.decisionEvidence ?? []), entity.decidedByApproverId ?? null,
               entity.expiredAt ?? null, entity.expirationReason ?? null, entity.expirationRequestId ?? null,
-              entity.consumedAt, entity.consumedByDecisionId, entity.approvalPolicy ?? null
+              entity.consumedAt, entity.consumedByDecisionId, entity.approvalPolicy ?? null, json(entity.context ?? {})
             ]
           );
         }

@@ -1,3 +1,4 @@
+import { validateConstraints } from './constraints.js';
 import { normalizeApprovalPolicy } from './approval-policy.js';
 import { randomUUID } from 'node:crypto';
 import { DomainError } from './errors.js';
@@ -35,7 +36,7 @@ export function createMandate(input, now = new Date()) {
     allowedActions,
     deniedActions,
     approvalRequiredActions,
-    constraints: assertObject(input.constraints ?? {}, 'constraints'),
+    constraints: validateConstraints(input.constraints === undefined ? {} : input.constraints),
     validFrom,
     validUntil,
     maxUses,

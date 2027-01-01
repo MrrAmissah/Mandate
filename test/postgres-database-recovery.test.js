@@ -179,6 +179,7 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
       });
       const approval = createApprovalRequest({
         mandateId: protectedMandate.id,
+        context: { branch: 'release', revision: 3 },
         agentId: mandate.agentId,
         action: 'repository.read',
         resource: 'github:owner/recovery-proof',
@@ -306,6 +307,11 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
       [tenantId, `oba_recovery_${id}`, outboxId, fixedNow.toISOString()]
     );
 
+    const subscriptionId = 'whs_' + randomUUID();
+    await sourcePool.query(
+      `INSERT INTO mandate.webhook_subscriptions(tenant_id,environment,id,endpoint_id)
+       VALUES ($1,'test',$2,$3)`, [tenantId, subscriptionId, 'whe_' + 'a'.repeat(64)]
+    );
     const backupConfig = parseDatabaseBackupConfig({
       DATABASE_URL: sourceUrl,
       MANDATE_BACKUP_OUTPUT_DIR: outputDirectory,
@@ -338,6 +344,11 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
 
     targetPool = await createPostgresPool({ connectionString: targetUrl, max: 4 });
     targetStore = new PostgresStore(targetPool);
+    const subscription = await targetPool.query(
+      `SELECT endpoint_id FROM mandate.webhook_subscriptions
+       WHERE tenant_id=$1 AND environment='test' AND id=$2 AND disabled_at IS NULL`, [tenantId, subscriptionId]
+    );
+    assert.equal(subscription.rows[0].endpoint_id, 'whe_' + 'a'.repeat(64));
     const lateTenant = await targetPool.query('SELECT id FROM mandate.tenants WHERE id = $1', [lateTenantId]);
     assert.equal(lateTenant.rowCount, 0);
 
@@ -381,12 +392,13 @@ postgresTest('real PostgreSQL dump and restore preserve the recovery snapshot an
     }]);
 
     const restoredApprovalDecision = await targetPool.query(
-      `SELECT status, decision_reason, decision_evidence, approval_policy, votes
+      `SELECT status, decision_reason, decision_evidence, approval_policy, votes, context
          FROM mandate.approvals
         WHERE tenant_id=$1 AND environment='test' AND id=$2`,
       [tenantId, approvalTrustState.approval.id]
     );
     assert.deepEqual(restoredApprovalDecision.rows[0].approval_policy, approvalTrustState.approval.approvalPolicy);
+    assert.deepEqual(restoredApprovalDecision.rows[0].context, { branch: 'release', revision: 3 });
     assert.deepEqual(restoredApprovalDecision.rows[0].votes, approvalTrustState.approval.votes);
     assert.equal(restoredApprovalDecision.rows[0].status, 'APPROVED');
     assert.equal(restoredApprovalDecision.rows[0].decision_reason, 'Recovery drill reviewed evidence.');

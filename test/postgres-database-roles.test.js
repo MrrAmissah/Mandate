@@ -1,3 +1,9 @@
+import { PostgresStore } from '../src/store/postgres-store.js';
+import { createApiCredential } from '../src/auth/api-credentials.js';
+import { createMandate } from '../src/domain/mandates.js';
+import { evaluateAuthorization } from '../src/domain/authorization.js';
+import { reserveActionAttempt } from '../src/application/action-attempt-service.js';
+import { lockReceiptForSupersession } from '../src/store/receipt-supersession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -214,7 +220,7 @@ postgresTest('database role policy quiesces sessions and removes current, future
     const result = await applyDatabaseRolePolicy(client, { roles });
     assert.equal(result.roles.api, roles.api);
     assert.equal(result.roles.approvalExpiry, roles.approvalExpiry);
-    assert.equal(result.policyVersion, '2026-12-21.1');
+    assert.equal(result.policyVersion, '2027-01-01.1');
     assert.ok(result.schemaNames.includes('mandate'));
     assert.ok(result.schemaNames.includes('public'));
     assert.ok(result.schemaNames.includes(customSchema));
@@ -284,7 +290,7 @@ postgresTest('database role policy quiesces sessions and removes current, future
 
     runtimePool = new Pool({
       connectionString: roleConnectionString(databaseUrl, roles.api, apiPassword),
-      max: 1
+      max: 2
     });
     runtimeClient = await runtimePool.connect();
     await runtimeClient.query('SELECT 1');
@@ -300,6 +306,30 @@ postgresTest('database role policy quiesces sessions and removes current, future
     );
     runtimeClient.release();
     runtimeClient = null;
+
+    // Exercise actual API-role sessions, not the superuser that installed the schema.
+    for (const table of ['authorization_decisions', 'receipts']) {
+      assert.equal(await tablePrivilege(client, roles.api, 'mandate.' + table, 'UPDATE'), false);
+    }
+    const store = new PostgresStore(runtimePool);
+    const ownership = { tenantId: 'ten_role_' + suffix, environment: 'test' };
+    const { credential } = createApiCredential({ ...ownership, name: 'Role check', scopes: ['action_attempts:write'] });
+    await store.ensureBootstrap({ ...ownership, tenantName: 'Role check', credential });
+    const mandate = createMandate({
+      principalId: 'owner', agentId: 'agent', purpose: 'Role check', resources: ['report'], allowedActions: ['read']
+    });
+    await store.save('mandates', ownership, mandate);
+    const request = { mandateId: mandate.id, agentId: 'agent', resource: 'report', action: 'read', context: {} };
+    const decision = evaluateAuthorization({ mandate, request });
+    await store.save('decisions', ownership, { ...decision, requestId: 'req_role_check' });
+    const reserve = () => store.transaction(transaction => reserveActionAttempt({
+      transaction, ownership, authentication: { credentialId: credential.id },
+      input: { decisionId: decision.id }, requestId: 'req_' + randomUUID()
+    }));
+    const results = await Promise.allSettled([reserve(), reserve()]);
+    assert.equal(results.filter(item => item.value?.status === 'RESERVED').length, 1, JSON.stringify(results));
+    assert.equal(results.find(item => item.status === 'rejected').reason.code, 'ACTION_ATTEMPT_ALREADY_RESERVED');
+    assert.equal(await store.transaction(tx => lockReceiptForSupersession(tx, ownership, 'rcp_missing')), null);
     await runtimePool.end();
     runtimePool = null;
 

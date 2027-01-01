@@ -2,6 +2,11 @@
 
 | Document | Purpose |
 |---|---|
+| [Policy guide](./POLICY.md) | Matching, constraints, overlapping mandates and revocation |
+| [Design decisions](./DESIGN_DECISIONS.md) | Enforcement and trust boundaries |
+| [Tool integrations](./INTEGRATIONS.md) | SDK, MCP, GitHub sandbox and framework examples |
+| [Audit receipts](./AUDITING.md) | Inspect signatures and correction chains offline |
+| [Approval webhooks](./WEBHOOKS.md) | Configure, disable and monitor notifications |
 | [Product blueprint](./PRODUCT_BLUEPRINT.md) | Product boundary, actors, objects, state machines, and success criteria |
 | [API conventions](./API_CONVENTIONS.md) | Stable HTTP, versioning, idempotency, errors, pagination, approval-inbox semantics, and webhook behavior |
 | [Idempotency replay](./IDEMPOTENCY.md) | Canonical bytes, persisted HTTP metadata, retry request IDs, conflicts, and retention |

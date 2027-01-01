@@ -40,10 +40,14 @@ function queryable(value) {
 
 export async function lockDecisionForAttempt(transaction, ownership, decisionId) {
   if (!transaction?.queryable) return transaction.get('decisions', ownership, decisionId);
+  // FOR UPDATE would require granting UPDATE on immutable decisions.
+  // Serialize competing reservations without adding write authority. The
+  // unique decision index and serializable retries remain the final arbiter.
   const result = await transaction.queryable.query(
-    `SELECT id FROM mandate.authorization_decisions
-     WHERE tenant_id = $1 AND environment = $2 AND id = $3
-     FOR UPDATE`,
+    `SELECT pg_advisory_xact_lock(hashtextextended(
+        'mandate:reserve:' || tenant_id || ':' || environment || ':' || id, 0))
+     FROM mandate.authorization_decisions
+     WHERE tenant_id = $1 AND environment = $2 AND id = $3`,
     [ownership.tenantId, ownership.environment, decisionId]
   );
   if (result.rowCount === 0) return null;
