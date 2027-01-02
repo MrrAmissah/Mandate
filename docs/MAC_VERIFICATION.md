@@ -1,12 +1,14 @@
 # Verify the Mandate image on a Mac
 
-Start Docker Desktop on Apple silicon or Intel, select its local context, and open Terminal in a clean checkout of the revision you want to test. Use a current Docker Compose with `up --wait` support. The build needs internet access for image pulls and npm packages. No hosting account, Node installation, database or personal keys are required.
+Start Docker Desktop or Colima on Apple silicon or Intel, select the local Docker context, and open Terminal in a clean checkout of the revision you want to test. Use a current Docker Compose with `up --wait` support. The build needs internet access for image pulls and npm packages. No hosting account, Node installation, database or personal keys are required.
 
 ```bash
 git rev-parse HEAD
 git status --short
 bash scripts/verify-containers.sh
 ```
+
+On macOS the script creates a private random directory under your home directory because Colima can have a separate `/tmp`. If your VM shares a different path, select an existing absolute directory outside the checkout with `MANDATE_VERIFY_PARENT="/path/to/shared/folder" bash scripts/verify-containers.sh`. Use a trusted local folder outside cloud sync. The script removes only its own temporary directory. No `mktemp` wrapper is needed.
 
 If Git lists changes, the result applies to your working tree. Record the revision, printed image ID and architecture, and the final exit status. A pass requires both the smoke success message and exit code zero, including cleanup.
 

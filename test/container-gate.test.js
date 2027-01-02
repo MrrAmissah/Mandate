@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, realpathSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 
-function run(t, endpoint, status) {
+function run(t, endpoint, status, parent) {
   const dir = mkdtempSync(join(tmpdir(), 'mandate-fake-docker-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const log = join(dir, 'log');
+  writeFileSync(join(dir, 'uname'), '#!/bin/sh\necho Darwin\n', { mode: 0o700 });
   writeFileSync(log, '');
   writeFileSync(join(dir, 'docker'), `#!/usr/bin/env bash
 set -e
@@ -28,10 +29,10 @@ fi
 `, { mode: 0o700 });
   const result = spawnSync('bash', ['scripts/verify-containers.sh'], {
     encoding: 'utf8', timeout: 30000,
-    env: { PATH: dir + ':' + process.env.PATH, LOG: log, DOCKER_HOST: endpoint, SMOKE_RESULT: String(status) }
+    env: { HOME: dir, MANDATE_VERIFY_PARENT: parent, PATH: dir + ':' + process.env.PATH, LOG: log, DOCKER_HOST: endpoint, SMOKE_RESULT: String(status) }
   });
   assert.equal(result.status, status, result.stderr);
-  return { commands: readFileSync(log, 'utf8'), log };
+  return { commands: readFileSync(log, 'utf8'), log, home: dir };
 }
 
 test('container gate refuses remote daemons before building', t => {
@@ -39,8 +40,9 @@ test('container gate refuses remote daemons before building', t => {
 });
 for (const status of [0, 17]) {
   test('container gate scopes cleanup after simulated smoke exit ' + status, t => {
-    const { commands, log } = run(t, 'unix:///var/run/docker.sock', status);
+    const { commands, log, home } = run(t, 'unix:///var/run/docker.sock', status);
     const dir = readFileSync(log + '.directory', 'utf8').trim();
+    assert.ok(dir.startsWith(realpathSync(home) + '/mandate-check.'));
     assert.equal(existsSync(dir), false);
     const project = commands.match(/build --pull --tag mandate:(mandate-verify-[a-f0-9]{24}) /)[1];
     const steps = commands.split('\n').filter(line => line.startsWith('compose --env-file'));
@@ -54,3 +56,19 @@ for (const status of [0, 17]) {
     assert.doesNotMatch(commands, /postgresql:|[a-f0-9]{64}|prune/);
   });
 }
+
+test('container gate rejects relative directories and the build context', t => {
+  for (const parent of ['relative', process.cwd()]) {
+    assert.doesNotMatch(run(t, 'unix:///var/run/docker.sock', 1, parent).commands, /build --pull/);
+  }
+});
+
+test('container gate supports an explicit shared directory with spaces', t => {
+  const parent = mkdtempSync(join(tmpdir(), 'shared folder '));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const { log } = run(t, 'unix:///var/run/docker.sock', 0, parent);
+  const dir = readFileSync(log + '.directory', 'utf8').trim();
+  assert.equal(dir, join(realpathSync(parent), basename(dir)));
+  assert.equal(existsSync(dir), false);
+  assert.ok(existsSync(parent));
+});

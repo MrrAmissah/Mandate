@@ -2,10 +2,11 @@
 # One disposable image and database. No inherited application settings.
 set -euo pipefail
 set +x
+unset CDPATH
 cd "$(dirname "$0")/.."
 umask 077
 if [[ $# -ne 0 ]]; then echo 'Usage: bash scripts/verify-containers.sh' >&2; exit 2; fi
-command -v docker >/dev/null || { echo 'Install and start Docker Desktop first.' >&2; exit 1; }
+command -v docker >/dev/null || { echo 'Install the Docker CLI and start a local Docker engine.' >&2; exit 1; }
 # Only target a local Unix socket. Pin it for the whole run, including cleanup.
 endpoint=${DOCKER_HOST:-}
 if [[ -n ${DOCKER_CONTEXT:-} || -z $endpoint ]]; then
@@ -19,9 +20,17 @@ docker compose version >/dev/null
 random_hex() { od -An -N "$1" -tx1 /dev/urandom | tr -d '[:space:]'; }
 project="mandate-verify-$(random_hex 12)"
 export VERIFY_DB="$project-db" VERIFY_IMAGE="mandate:$project"
-VERIFY_DIR=$(mktemp -d /tmp/mandate-check.XXXXXXXXXX)
+# Colima has its own /tmp. On macOS use the shared home directory.
+parent=/tmp
+if [[ $(uname -s) == Darwin ]]; then parent=${HOME:?Set HOME to a shared local directory}; fi
+parent=${MANDATE_VERIFY_PARENT:-$parent}
+[[ $parent == /* && -d $parent ]] || { echo 'Use an existing absolute MANDATE_VERIFY_PARENT.' >&2; exit 1; }
+parent=$(cd -P "$parent" && pwd -P)
+case "$parent/" in
+  "$(pwd -P)/"*) echo 'Keep verification files outside the Docker build context.' >&2; exit 1 ;;
+esac
+VERIFY_DIR=$(mktemp -d "$parent/mandate-check.XXXXXXXXXX")
 export VERIFY_DIR
-touch "$VERIFY_DIR/empty.env"
 compose=(docker compose --env-file "$VERIFY_DIR/empty.env" -p "$project" -f deployment/verify.compose.yaml)
 started=false
 built=false
@@ -38,6 +47,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+touch "$VERIFY_DIR/empty.env"
 echo "Checking $project"
 docker build --pull --tag "$VERIFY_IMAGE" .
 built=true
