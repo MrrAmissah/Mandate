@@ -1,0 +1,75 @@
+# Disposable loopback-only smoke test. The production containers share the
+# database container's private network namespace. It has no external interface.
+x-runtime: &runtime
+  image: ${VERIFY_IMAGE:?Use scripts/verify-containers.sh}
+  pull_policy: never
+  network_mode: container:${VERIFY_DB:?Use scripts/verify-containers.sh}
+  read_only: true
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=32m"]
+
+services:
+  db:
+    container_name: ${VERIFY_DB:?Use scripts/verify-containers.sh}
+    image: postgres:16-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+    network_mode: none
+    tmpfs: ["/var/lib/postgresql/data:rw,nosuid,nodev,size=384m"]
+    environment:
+      POSTGRES_DB: mandate
+      POSTGRES_USER: deployer
+      POSTGRES_PASSWORD_FILE: /run/secrets/db-password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db-password]
+    volumes:
+      - type: bind
+        source: ${VERIFY_DIR:?Use scripts/verify-containers.sh}/roles.sql
+        target: /docker-entrypoint-initdb.d/roles.sql
+        read_only: true
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "deployer", "-d", "mandate"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *runtime
+    command: ["node", "scripts/migrate.js"]
+    environment: { DATABASE_URL_FILE: /run/secrets/deploy-url }
+    secrets: [deploy-url]
+
+  configure:
+    <<: *runtime
+    command: ["node", "scripts/configure-database-roles.js"]
+    environment: { DATABASE_URL_FILE: /run/secrets/deploy-url }
+    secrets: [deploy-url]
+
+  api:
+    <<: *runtime
+    environment:
+      MANDATE_BIND_HOST: 127.0.0.1
+      MANDATE_STORE: postgres
+      MANDATE_ENVIRONMENT: live
+      MANDATE_TENANT_ID: ten_image_check
+      MANDATE_API_CREDENTIAL_ID: key_image_check
+      MANDATE_API_SCOPES: mandates:read,mandates:write,authorizations:write,action_attempts:write,receipts:read,receipts:write
+      MANDATE_KEY_ID: key_image_receipts
+      DATABASE_URL_FILE: /run/secrets/api-url
+      MANDATE_API_KEY_FILE: /run/secrets/api-key
+      MANDATE_PRIVATE_KEY_PEM_FILE: /run/secrets/private-key
+      MANDATE_PUBLIC_KEY_PEM_FILE: /run/secrets/public-key
+    secrets: [api-url, api-key, private-key, public-key]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+secrets:
+  db-password: { file: "${VERIFY_DIR}/db-password" }
+  deploy-url: { file: "${VERIFY_DIR}/deploy-url" }
+  api-url: { file: "${VERIFY_DIR}/api-url" }
+  api-key: { file: "${VERIFY_DIR}/api-key" }
+  private-key: { file: "${VERIFY_DIR}/private-key" }
+  public-key: { file: "${VERIFY_DIR}/public-key" }

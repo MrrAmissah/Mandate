@@ -4,6 +4,8 @@ Record the commit, container digest, migration versions, role policy, environmen
 
 ## Reproduce locally
 
+For a Docker-only [Mac image check](./MAC_VERIFICATION.md), run `bash scripts/verify-containers.sh`. This exercises the packaged API with PostgreSQL. Run the full suite separately.
+
 Run `npm run verify:local` on Node 22.23.1 with PostgreSQL 16 client and server tools, OpenSSL 3, Python 3.10+, Docker and Compose v2. The gate creates a separate checkout copy and disposable cluster. With `-- --no-image` the image checks remain outstanding.
 
 | Check | What it demonstrates |

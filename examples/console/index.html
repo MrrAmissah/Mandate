@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mandate Console</title><link rel="stylesheet" href="/console.css"><script src="/console.js" defer></script>
+</head><body>
+<aside><a class="logo" href="#overview"><img src="/logo.png" alt="Mandate"></a>
+<nav aria-label="Console"></nav>
+<div class="foot"><strong>Local sandbox</strong><p>Sample data only. Changes last until you reset or stop the server.</p><button id="reset">Reset workspace</button></div></aside>
+<main>
+<header><div class="crumb">Console <span>/</span> <strong id="crumb">Overview</strong></div>
+<span class="badge">Local sandbox</span><button id="refresh">Refresh</button></header>
+<div class="body">
+<div class="heading"><h1>Overview</h1><button class="black" id="new">+ New mandate</button></div>
+<div role="status" id="notice"></div>
+<div id="content">Loading sandbox…</div></div>
+</main>
+<dialog aria-labelledby="dialog-title"><div class="heading"><h2 id="dialog-title"></h2><button id="close" aria-label="Close">×</button></div><div id="detail"></div><p id="problem" role="alert"></p></dialog>
+</body></html>

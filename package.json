@@ -26,7 +26,8 @@
     "check:syntax": "node scripts/check-syntax.js",
     "migrate": "node scripts/migrate.js",
     "test:postgres": "node --test --test-concurrency=1 test/postgres-*.test.js",
-    "playground": "node examples/playground/server.js"
+    "playground": "node examples/playground/server.js",
+    "console": "node examples/console/server.js"
   },
   "license": "Apache-2.0",
   "dependencies": {

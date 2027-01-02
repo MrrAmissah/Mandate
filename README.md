@@ -66,6 +66,12 @@ The [example](./examples/approval-demo.js) starts a temporary HTTP server on loo
 
 The last `false` is expected. The demo changes the output hash on a copy of the receipt. Verification detects that the signed data changed. A valid signature authenticates the recorded evidence. It cannot independently prove what happened inside the tool.
 
+### Mandate Console
+
+Run `npm run console` after installing dependencies and open the local URL. Review a two-person approval, revoke a mandate and follow the audit trail. The [local Console](./docs/CONSOLE.md) uses sample data and temporary credentials.
+
+[![Mandate Console showing the review queue and recent decisions](./assets/console-v1.png)](./assets/console-v1.png)
+
 ### Interactive playground
 
 After installing dependencies, run `npm run playground` and open the loopback URL it prints. Approve as two different sample reviewers, reject the request or try a blocked deletion. Expand a call to inspect its JSON. The API reference tab searches the local OpenAPI contract.
