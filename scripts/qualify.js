@@ -1,4 +1,5 @@
 // Offline verification of an independent reviewer's signed release evidence index.
+import { checkSample } from './monitor-evidence.js';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -41,8 +42,8 @@ function recent(timestamp, now, maxAge) {
   return Number.isFinite(time) && new Date(time).toISOString() === timestamp && time <= now && now - time <= maxAge;
 }
 
-export async function qualify([dir, publicKeyFile, target, commit, image, reviewer, ...extra], now = Date.now()) {
-  if (extra.length || !label(target) || !label(reviewer) || !/^[a-f0-9]{40}$/.test(commit) ||
+export async function qualify([dir, publicKeyFile, target, commit, image, reviewer, promotionFile, ...extra], now = Date.now()) {
+  if (!promotionFile || extra.length || !label(target) || !label(reviewer) || !/^[a-f0-9]{40}$/.test(commit) ||
       !/^sha256:[a-f0-9]{64}$/.test(image)) throw Error();
   const bytes = await artifact(join(dir, 'index.json'), 32768);
   const pem = await artifact(publicKeyFile, 8192);
@@ -51,7 +52,7 @@ export async function qualify([dir, publicKeyFile, target, commit, image, review
   const sig = await artifact(join(dir, 'index.sig'), 64);
   if (key.asymmetricKeyType !== 'ed25519' || !verify(null, bytes, key, sig)) throw Error();
   const index = JSON.parse(bytes);
-  if (index.schema !== 'mandate.release.v1' || index.target !== target || index.commit !== commit ||
+  if (index.schema !== 'mandate.release.v2' || index.target !== target || index.commit !== commit ||
       index.image !== image || index.reviewer !== reviewer || !label(index.operator) || index.operator === reviewer ||
       !recent(index.reviewedAt, now, 86400000) || index.migration !== apiHealthContract.requiredMigration ||
       index.rolePolicy !== DATABASE_ROLE_POLICY_VERSION || index.verdict !== 'approved' ||
@@ -66,14 +67,17 @@ export async function qualify([dir, publicKeyFile, target, commit, image, review
     if (index.evidence[name] !== digest) throw Error();
     const result = JSON.parse(report);
     if (name === 'monitor') {
-      if (result.event !== 'mandate.monitor' || result.ok !== true || !Array.isArray(result.alerts) ||
-          result.alerts.length || !recent(result.checkedAt, Date.parse(index.reviewedAt), 300000)) throw Error();
+      checkSample(result, index, 'review', index.reviewedAt, now);
     } else if (result.check !== name || result.passed !== true || result.target !== target ||
         result.commit !== commit || result.image !== image ||
         !recent(result.checkedAt, Date.parse(index.reviewedAt), 7 * 86400000) ||
         !/^sha256:[a-f0-9]{64}$/.test(result.artifactDigest)) throw Error();
   }
-  return { event: 'release.evidence_verified', target, commit, image, reviewer, reviewedAt: index.reviewedAt };
+  // A pre-review snapshot cannot establish readiness at the time of promotion.
+  const promotion = JSON.parse(await artifact(promotionFile, 32768));
+  checkSample(promotion, index, 'promotion', index.reviewedAt, now);
+  return { event: 'release.evidence_verified', target, commit, image, reviewer,
+    reviewedAt: index.reviewedAt, promotionCheckedAt: promotion.checkedAt };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

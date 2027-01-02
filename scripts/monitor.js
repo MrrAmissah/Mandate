@@ -1,4 +1,5 @@
 // Private Compose-network sampler. No forwarded identity, request secrets or configurable URLs.
+import { deploymentScope, evidenceSample } from './monitor-evidence.js';
 import { get } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -105,14 +106,18 @@ export function createMonitor({ read = probe, clock = Date.now } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
-  if (process.argv.length !== 3 || !['--once', '--watch'].includes(mode)) {
-    throw new Error('Use --once or --watch');
+  const phase = process.argv[3];
+  const evidence = mode === '--evidence';
+  if (evidence ? process.argv.length !== 4 || !['review','promotion'].includes(phase)
+    : process.argv.length !== 3 || !['--once', '--watch'].includes(mode)) {
+    throw new Error('Use --once, --watch or --evidence review|promotion');
   }
+  const scope = evidence ? deploymentScope(process.env) : null;
   const sample = createMonitor();
   while (true) {
     const result = await sample();
-    console.log(JSON.stringify(result));
-    if (mode === '--once') {
+    console.log(JSON.stringify(evidence ? evidenceSample(result, scope, phase) : result));
+    if (mode !== '--watch') {
       process.exitCode = result.ok ? 0 : 1;
       break;
     }

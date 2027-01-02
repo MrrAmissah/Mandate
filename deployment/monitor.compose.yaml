@@ -2,6 +2,10 @@
 services:
   monitor:
     image: ${MANDATE_IMAGE:?Set MANDATE_IMAGE to an immutable image reference}
+    environment:
+      MANDATE_RELEASE_TARGET: ${MANDATE_RELEASE_TARGET:-}
+      MANDATE_RELEASE_COMMIT: ${MANDATE_RELEASE_COMMIT:-}
+      MANDATE_IMAGE: ${MANDATE_IMAGE:?Set MANDATE_IMAGE to an immutable image reference}
     init: true
     command: ["node", "scripts/monitor.js", "--watch"]
     user: "10001:10001"

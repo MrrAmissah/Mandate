@@ -313,6 +313,8 @@ compose=(docker compose -f deployment/compose.production.yaml -f deployment/moni
 "${compose[@]}" exec -T monitor node scripts/monitor.js --once
 ```
 
+For a [release review](RELEASE_CHECKS.md), also configure the target, full revision and digest-pinned image before starting the monitor. The `--evidence review` and `--evidence promotion` modes include those identifiers and a phase. An ordinary `--once` sample is suitable for diagnostics only.
+
 The watcher emits one JSON `mandate.monitor` event after each sample, with a 15-second pause between samples. It checks API PostgreSQL readiness and the expected migration. It checks all three workers' readiness, successful-cycle age and bounded metrics. Each internal HTTP request has a four-second deadline and a 32 KiB response limit. The sampler rejects redirects, malformed samples and readiness timestamp skew of 30 seconds or more. It logs only fixed signal names, severity, duration, time and overall status.
 
 Route `alerts[].severity=page` to on-call, `warn` to the operational queue and `pending` to dashboards. Deduplicate per deployment and code. Alert independently on a missing heartbeat after 60 seconds, repeated monitor restarts, or log collector failure. The watcher holds escalation timers in memory. A restart resets them. The one-shot invocation exits nonzero even for pending signals and can capture a conservative rollout snapshot. A continuously busy outbox can keep a due signal active. Investigate it before promotion.

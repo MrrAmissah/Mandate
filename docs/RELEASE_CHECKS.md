@@ -49,11 +49,20 @@ Each summary must carry these fields.
 | `passed` | Boolean true after all acceptance conditions are met |
 | `artifactDigest` | SHA-256 digest of the retained raw evidence in the same format as the image digest |
 
-Capture the [private monitor](PRODUCTION_OPERATIONS.md#run-the-private-monitor) one-shot JSON as `monitor.json` within five minutes before review. Require `ok` true and no alerts. Obtain a fresh sample again at promotion. Capture the snapshot from the actual deployment identified by the index.
+Before starting the [private monitor](PRODUCTION_OPERATIONS.md#run-the-private-monitor), set `MANDATE_RELEASE_TARGET` and `MANDATE_RELEASE_COMMIT` from the intended deployment. Pin `MANDATE_IMAGE` to the exact platform manifest using `registry/repository@sha256:…`. Recreate the monitor when the configuration changes. Confirm the values against the running workloads independently. These labels describe the configured deployment and cannot prove which binary a remote process runs.
+
+Capture the first sample on the deployment network within five minutes before review. Use a private, fresh directory and stop if the command fails.
+
+```bash
+compose=(docker compose -f deployment/compose.production.yaml -f deployment/monitor.compose.yaml)
+"${compose[@]}" exec -T monitor node scripts/monitor.js --evidence review > "$PRIVATE_EVIDENCE/monitor.json"
+```
+
+The signed review sample must include matching `target`, `commit`, `image`, phase `review`, `ok` true and no alerts. Version 1 records cannot satisfy this check. Collect new evidence and obtain a new signature when moving to version 2.
 
 Create `index.json` with these fields. Do not sign an incomplete or failing record.
 
-- `schema` is `mandate.release.v1`. Use the same `target`, `commit` and `image` as above.
+- `schema` is `mandate.release.v2`. Use the same `target`, `commit` and `image` as above.
 - `operator` and `reviewer` identify different people. Use lowercase identifiers for both people and target, starting with a letter or digit, followed by up to 95 letters, digits, dots, underscores or hyphens.
 - `migration` and `rolePolicy` match the deployed schema version and role configuration report. Verify these against the candidate's API health contract and database-role policy.
 - `reviewedAt` is UTC in the same format, at most 24 hours old. `verdict` must equal `approved` with numeric `unresolved` equal to zero.
@@ -62,9 +71,12 @@ Create `index.json` with these fields. Do not sign an incomplete or failing reco
 
 Have the reviewer produce `index.sig`, a raw detached Ed25519 signature of the exact index bytes via their approved signing process. Use a dedicated reviewer key. Keep the trusted public key and release expectations independently controlled outside the evidence bundle. Read the public key from an SPKI PEM file.
 
+After the signature is issued, capture a separate sample directly from the trusted deployment. Use a new private path outside the signed bundle. Pass that path as the final argument. The promotion sample is an unsigned live observation. Protect its collection and transport independently. The verifier rejects samples at or before review, in the future, older than 60 seconds, from a different target or image, or with pending or active alerts. Synchronize clocks before collection.
+
 ```bash
+"${compose[@]}" exec -T monitor node scripts/monitor.js --evidence promotion > "$PROMOTION_SAMPLE" &&
 node scripts/qualify.js "$PRIVATE_EVIDENCE" "$TRUSTED_REVIEWER_PUBLIC_KEY" \
-  "$EXPECTED_TARGET" "$EXPECTED_COMMIT" "$EXPECTED_IMAGE_DIGEST" "$EXPECTED_REVIEWER"
+  "$EXPECTED_TARGET" "$EXPECTED_COMMIT" "$EXPECTED_IMAGE_DIGEST" "$EXPECTED_REVIEWER" "$PROMOTION_SAMPLE"
 ```
 
 Exit zero emits `release.evidence_verified`. Any rejection exits nonzero. Block promotion on rejection or on any change to the approved target configuration. Repeat the relevant drills, collect fresh summaries and request a new review. Never reuse receipt or operator keys for release approval.
