@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tenant administration · Mandate</title>
+  <link rel="stylesheet" href="/review.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+  <header><div class="bar"><img src="/logo.png" width="140" alt="Mandate">
+    <span id="environment"></span><span id="identity"></span>
+  </div></header>
+  <main>
+    <div class="bar"><h1>Tenant administration</h1><button id="refresh">Refresh</button></div>
+    <p id="notice" role="status"></p>
+    <section id="operators" aria-label="Registered operators"></section>
+    <div id="history"></div>
+  </main>
+  <dialog aria-labelledby="title">
+    <div class="bar"><h2 id="title"></h2><button id="close">Cancel</button></div>
+    <p id="explanation"></p>
+    <form autocomplete="off">
+      <label for="reason">Reason or incident reference</label>
+      <textarea id="reason" rows="3" required minlength="5" maxlength="500"></textarea>
+      <label id="confirmLabel" for="confirmation"></label>
+      <input id="confirmation" required spellcheck="false" autocapitalize="none">
+      <div class="actions"><button id="submit">Confirm</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

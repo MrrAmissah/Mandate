@@ -8,6 +8,7 @@ import { API_SCOPES, requireScope } from '../auth/authentication.js';
 import { DomainError } from '../domain/errors.js';
 import { withAdmission } from '../http/admission.js';
 import { readJson, sendJson } from '../http/utils.js';
+import { administer, controlRole, matchesRole, overview, validateEnrollment } from './administration.js';
 
 const read = API_SCOPES.APPROVAL_INBOX_READ;
 const vote = API_SCOPES.APPROVALS_DECIDE;
@@ -18,22 +19,24 @@ function deny(status = 403) {
 function registry(bindings) {
   if (!Array.isArray(bindings) || !bindings.length || bindings.length > 1000) throw Error('Invalid review registry');
   const peers = new Map(), keys = new Set();
-  for (const { fingerprint, tenantId, environment, credentialId } of bindings) {
+  for (const { fingerprint, tenantId, environment, credentialId, role, name } of bindings) {
     const key = [tenantId, environment, credentialId].join(':');
     if (![fingerprint, tenantId, credentialId].every(v => typeof v === 'string') ||
         !/^[A-F0-9]{64}$/.test(fingerprint) || !/^ten_[\w-]+$/.test(tenantId) ||
         !['live', 'test'].includes(environment) || !/^key_[\w-]+$/.test(credentialId) ||
         peers.has(fingerprint) || keys.has(key)) throw Error('Invalid or duplicate review binding');
-    peers.set(fingerprint, { ownership: { tenantId, environment }, credentialId });
+    if (role !== undefined) validateEnrollment({ role, name, credentialId, environment });
+    peers.set(fingerprint, { ownership: { tenantId, environment }, credentialId, role, name });
     keys.add(key);
   }
   return peers;
 }
 
-async function authenticate(view, { ownership, credentialId }) {
+async function authenticate(view, { ownership, credentialId, role }) {
   const credential = assertCredentialUsable(await view.get('apiCredentials', ownership, credentialId));
   if (credential.revokedAt || credential.id !== credentialId || credential.tenantId !== ownership.tenantId ||
       credential.environment !== ownership.environment || credential.scopes.some(s => s !== read && s !== vote)) deny();
+  if (role && !matchesRole(role, credential.scopes)) deny();
   requireScope(credential, read);
   // Also enforce active tenant, current scopes and database-time expiry, as in API authentication.
   if (!await view.markCredentialUsed(credential)) deny(401);
@@ -47,6 +50,7 @@ export async function createReviewServer({ store, origin, bindings, key, cert, c
   const sessions = new Map();
   const assets = new Map();
   for (const [path, file, type] of [
+    ['/admin', 'admin.html', 'text/html'], ['/admin.js', 'admin.js', 'text/javascript'],
     ['/', 'index.html', 'text/html'], ['/review.js', 'review.js', 'text/javascript'],
     ['/review.css', 'review.css', 'text/css'], ['/logo.png', '../../assets/mandate-raven.png', 'image/png']
   ]) assets.set(path, [await readFile(new URL(file, import.meta.url)), type]);
@@ -69,10 +73,35 @@ export async function createReviewServer({ store, origin, bindings, key, cert, c
           req.headers.host !== url.host || (req.headers.origin !== undefined && req.headers.origin !== origin) ||
           (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site']))) deny();
       const { ownership, credentialId } = binding;
+      const control = controlRole(binding.role);
       if (req.method === 'GET' && assets.has(req.url)) {
+        if (req.url === '/' && control) {
+          res.writeHead(303, { location: '/admin' });
+          return res.end();
+        }
+        if (req.url.startsWith('/admin') && !control) deny();
         const [bytes, type] = assets.get(req.url);
         res.writeHead(200, { 'content-type': type });
         return res.end(bytes);
+      }
+      if (control) {
+        if (req.method === 'GET' && req.url === '/operators') {
+          const state = await store.transaction(view => overview(view, binding, peers));
+          const token = randomUUID();
+          sessions.set(fingerprint, { token, until:clock() + 120000, operators:state.operators });
+          return sendJson(res, 200, { ...state, token });
+        }
+        if (req.method !== 'POST' || req.url !== '/control' || req.headers.origin !== origin ||
+            req.headers['content-type'] !== 'application/json') deny();
+        const body = await readJson(req);
+        const session = sessions.get(fingerprint);
+        if (!session || session.token !== req.headers['x-review-token'] || session.until <= clock()) deny(409);
+        sessions.delete(fingerprint);
+        const result = await store.transaction(view => {
+          if (clock() >= session.until) deny(409);
+          return administer(view, binding, session, body, requestId);
+        });
+        return sendJson(res, 200, result);
       }
       if (req.method === 'GET' && req.url === '/inbox') {
         const authentication = await authenticate(store, binding);

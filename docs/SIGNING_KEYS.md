@@ -1,26 +1,44 @@
 # Receipt signing-key lifecycle
 
-Mandate-API signs receipts with Ed25519. Private keys remain outside PostgreSQL; the database stores only public verification material and lifecycle evidence.
+The API signs receipts with Ed25519. PostgreSQL stores public keys, fingerprints and lifecycle evidence. A tenant and environment can have at most one active key. Historical receipts remain verifiable after ordinary retirement. Revocation removes the compromised key from discovery and normal verification.
 
-## Invariants
+PostgreSQL startup registers the first key in an empty registry. Subsequent starts must match the active ID and public material. Changing a deployment secret alone no longer rotates the registry. Upgrade every old replica to this behavior before the first controlled rotation.
 
-- A `key_id` can never be reused with different public-key material.
-- Exactly one key per tenant, environment, and algorithm is `ACTIVE`.
-- Activating a new key retires the previous active key in the same transaction.
-- `ACTIVE` and `RETIRED` keys remain discoverable and may verify historical receipts.
-- `REVOKED` keys are excluded from normal discovery and verification.
-- Live startup requires explicit persistent private/public key configuration.
+## Prepare
 
-## Rotation sequence
+1. Generate a fresh Ed25519 pair in the approved secret-management system. Mount the versioned PKCS#8 private PEM and SPKI public PEM read-only for the rotation job. The job checks the pair locally. It requires exportable secret files and has no remote KMS signing adapter.
+2. Select a new key ID. Neither key IDs nor key material can be recycled within a tenant and environment.
+3. Use a restricted, attributable PostgreSQL login and supply its `DATABASE_URL` privately. Use TLS with server identity verification for remote connections. The job needs schema usage, tenant reads, signing key reads/inserts/updates, audit sequence reads/inserts/updates, audit event inserts and outbox inserts. Prove the login grants against staging first. Do not use a database owner. The default outbox operator login lacks signing-key privileges.
+4. Rehearse the transition with a test tenant. Confirm the external verifier has an independently trusted public-key source and the outbox handler can process `signing_key.rotated`. Schedule a receipt issuance pause and drain signing requests before applying the change.
 
-1. Generate a new Ed25519 key pair in the approved secret-management system.
-2. Deploy the new private/public material with a new `MANDATE_KEY_ID`.
-3. Startup registers the new public key and atomically retires the previous active key.
-4. Keep retired public keys for at least the maximum receipt-retention period.
-5. Revoke a key only for compromise or invalid issuance; revocation intentionally causes ordinary verification to fail.
+## Preview and apply
 
-Private key material must never be inserted into the `signing_keys` table, logs, audit events, or API responses.
+Set an opaque non-secret change ticket. The previous key action defaults to `RETIRE`. For an incident where the previous key must become untrusted, explicitly choose `REVOKE` before preview and follow the compromise procedure below.
 
-## Rollback after rotation
+```sh
+export MANDATE_TENANT_ID=ten_example
+export MANDATE_ENVIRONMENT=test
+export MANDATE_NEXT_KEY_ID=key_release_002
+export MANDATE_NEXT_PUBLIC_KEY_FILE=/run/secrets/next-public.pem
+export MANDATE_NEXT_PRIVATE_KEY_FILE=/run/secrets/next-private.pem
+export MANDATE_ROTATION_TICKET=CHG-503
+export MANDATE_PREVIOUS_KEY_ACTION=RETIRE
+node scripts/rotate-signing-key.js
+```
 
-A replica configured with a retired key now fails registration. Redeploy a compatible binary with the current key or issue a fresh key ID and pair. Never restore old secrets to reverse a software release. Missing halves, mismatched keys and other algorithms fail startup. After rollout, test a new signature and verify an earlier receipt with the retained public key. If the earlier key was revoked for compromise, expect normal verification to reject it.
+The preview makes no changes. Independently compare both SHA-256 SPKI fingerprints, both key IDs, tenant, environment, database login, disposition and ticket with the approved change. Verify the target database separately. The confirmation binds the preview values and cannot establish independent approval. Keep approval evidence outside the job.
+
+```sh
+node scripts/rotate-signing-key.js --apply '<reviewed confirmation digest>'
+```
+
+The job locks the active key and rechecks the plan inside a serializable transaction. The previous key transition, replacement activation, operator audit event and outbox entry commit together. Receipt issuance holds a shared lock on the signer until commit. Concurrent plans against the same old key cannot both win. If the result is ambiguous, inspect the registry and audit event by ticket before proceeding. A stale confirmation cannot rotate the key again.
+
+## Cutover and recovery
+
+1. Deploy the new secret version as `MANDATE_PRIVATE_KEY_PEM_FILE` and `MANDATE_PUBLIC_KEY_PEM_FILE` via the container entrypoint with the new `MANDATE_KEY_ID`. Stale instances reject new receipts with `SIGNING_KEY_NOT_ACTIVE`. Readiness alone does not prove the signer matches.
+2. Verify a fresh signed receipt, check the audit event ID and outbox processing, and independently verify an earlier receipt. Keep retired public keys for at least the maximum receipt retention period. Remove old private keys from replicas before resuming traffic.
+3. Roll back software with the current key or rotate forward using fresh material. Missing halves, mismatched keys, retired IDs and revoked IDs fail startup. An existing registry without any active key requires a separately reviewed recovery procedure.
+4. On compromise isolate affected hosts and stop issuance. Apply a reviewed replacement with `REVOKE`. Update offline trust bundles and investigate all affected receipts. Previously distributed verifier bundles cannot observe revocation by themselves. Ordinary verification and automatic supersession of revoked signatures must fail.
+
+Keep private keys out of PostgreSQL, logs, tickets, command arguments, audit events and API responses. Qualify actual secret custody, custodian separation and rotation under deployed load before relying on this path.

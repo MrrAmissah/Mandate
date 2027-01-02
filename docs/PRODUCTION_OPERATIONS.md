@@ -301,3 +301,29 @@ Before a rollout, exercise a denied action, a review and an allowed action. Comp
 Run `node scripts/check-local-load.js` for 180 synthetic decisions at concurrency 12 against an isolated loopback runtime. It asserts all three outcomes and reports p95 response time. This catches local regressions. Measure sustained capacity, pool contention and tail latency separately on a realistic PostgreSQL staging deployment.
 
 The local gate also checks that npm can generate a CycloneDX inventory. To retain a release copy, run `npm sbom --sbom-format=cyclonedx --omit=dev --package-lock-only > runtime-sbom.json` outside the source tree or redirect to an artifact directory. The lockfile inventory excludes operating system packages. Scan the final container separately and retain findings, image digest and signed build provenance with the release.
+
+## Run the private monitor
+
+With the production Compose environment loaded and the four services running, start the overlay on the private backend network. The monitor has no ports, secrets or database credentials.
+
+```bash
+compose=(docker compose -f deployment/compose.production.yaml -f deployment/monitor.compose.yaml)
+"${compose[@]}" up -d --no-deps monitor
+"${compose[@]}" logs --tail 10 monitor
+"${compose[@]}" exec -T monitor node scripts/monitor.js --once
+```
+
+The watcher emits one JSON `mandate.monitor` event after each sample, with a 15-second pause between samples. It checks API PostgreSQL readiness and the expected migration. It checks all three workers' readiness, successful-cycle age and bounded metrics. Each internal HTTP request has a four-second deadline and a 32 KiB response limit. The sampler rejects redirects, malformed samples and readiness timestamp skew of 30 seconds or more. It logs only fixed signal names, severity, duration, time and overall status.
+
+Route `alerts[].severity=page` to on-call, `warn` to the operational queue and `pending` to dashboards. Deduplicate per deployment and code. Alert independently on a missing heartbeat after 60 seconds, repeated monitor restarts, or log collector failure. The watcher holds escalation timers in memory. A restart resets them. The one-shot invocation exits nonzero even for pending signals and can capture a conservative rollout snapshot. A continuously busy outbox can keep a due signal active. Investigate it before promotion.
+
+The watcher implements the readiness, expiry age, dead-letter, stale lease and due-work signals above. A worker success older than 120 seconds also counts as unready. The service readiness checks still enforce their own thresholds. Collect raw worker counters separately for batch saturation and historical trends. An outbox dead letter can persist as historical evidence after recovery. Keep that alert visible and investigate the record. Never erase it to pass a release check.
+
+### Incident drill
+
+1. In isolated staging, stop the approval-expiry worker. Verify that its readiness and metrics alarms progress from pending to page after two minutes. Confirm receipt and acknowledgment through the actual on-call route. A local log alone cannot demonstrate paging.
+2. Stop new tool invocations at the host. Preserve the last healthy digest, deployment identifier and timestamps. Keep database-time deadlines in force. Avoid reissuing reservations with unknown external results.
+3. Restart only the affected service after correcting the fault. Verify that queued expirations converge, snapshots recover and the on-call incident clears. Compare provider operation IDs against the audit trail before releasing the execution hold.
+4. Record time to detection, acknowledgment, recovery and reconciliation. Repeat for loss of monitoring itself. Escalate any missed signal, duplicate action or unexplained gap to the incident owner and keep promotion blocked.
+
+This overlay observes only the reference API and worker network. Monitor actual ingress, each replica, identity services, administrative endpoints and the reviewer certificate flow independently. Test operation from both allowed and denied networks.

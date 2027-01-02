@@ -110,6 +110,7 @@ export async function createRuntime({ env = process.env } = {}) {
       keyId: signer.keyId,
       algorithm: signer.algorithm,
       publicKeyPem: signer.publicKeyPem,
+      bootstrapOnly: true,
       activatedAt: new Date()
     });
   } catch (error) {

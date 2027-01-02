@@ -4,7 +4,7 @@ import { canonicalize } from './canonical-json.js';
 const STATUS = Object.freeze({ ACTIVE: 'ACTIVE', RETIRED: 'RETIRED', REVOKED: 'REVOKED' });
 const RETRYABLE_DATABASE_CODES = new Set(['40001', '40P01', '23505']);
 
-function normalizePublicKey(publicKeyPem) {
+export function normalizePublicKey(publicKeyPem) {
   const key = createPublicKey(publicKeyPem.replaceAll('\\n', '\n'));
   if (key.asymmetricKeyType !== 'ed25519') {
     throw new TypeError('Only Ed25519 public keys are supported.');
@@ -23,7 +23,7 @@ function safePublicKeyFingerprint(publicKeyPem) {
   }
 }
 
-function validateKeyId(keyId) {
+export function validateKeyId(keyId) {
   if (typeof keyId !== 'string' || !/^key_[A-Za-z0-9_-]{3,120}$/.test(keyId)) {
     throw new TypeError('Signing key IDs must use the key_ prefix and contain only safe characters.');
   }
@@ -64,7 +64,7 @@ export class PostgresSigningKeyRegistry {
     this.retryDelay = retryDelay;
   }
 
-  async registerActive({ keyId, algorithm = 'Ed25519', publicKeyPem, activatedAt = new Date() }) {
+  async registerActive({ keyId, algorithm = 'Ed25519', publicKeyPem, activatedAt = new Date(), bootstrapOnly = false }) {
     validateKeyId(keyId);
     if (algorithm !== 'Ed25519') throw new TypeError('Only Ed25519 signing keys are supported.');
     const normalized = normalizePublicKey(publicKeyPem);
@@ -89,6 +89,19 @@ export class PostgresSigningKeyRegistry {
 
         if (existing.rows[0]?.status === STATUS.RETIRED) {
           throw new Error('SIGNING_KEY_RETIRED');
+        }
+
+        if (bootstrapOnly) {
+          // Once initialized, startup has no authority to change the active key.
+          if (existing.rowCount) {
+            await client.query('COMMIT');
+            return rowToKey(existing.rows[0]);
+          }
+          const previous = await client.query(
+            'SELECT 1 FROM mandate.signing_keys WHERE tenant_id = $1 AND environment = $2 LIMIT 1',
+            [this.ownership.tenantId, this.ownership.environment]
+          );
+          if (previous.rowCount) throw new Error('SIGNING_KEY_ROTATION_REQUIRED');
         }
 
         await client.query(

@@ -43,3 +43,6 @@ label { font-weight: 600 }
   textarea { font-size: 16px }
 }
 article, dd, pre, #identity { overflow-wrap: anywhere; min-width: 0 }
+#confirmation { display:block; width:100%; font:inherit; padding:10px; margin:8px 0 22px; border:1px solid var(--line); border-radius:6px }
+#history h2 { margin:36px 0 16px }
+#history article { font-size:14px }

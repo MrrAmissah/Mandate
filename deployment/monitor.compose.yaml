@@ -1,0 +1,20 @@
+# Overlay for compose.production.yaml. No host port, credentials or volumes.
+services:
+  monitor:
+    image: ${MANDATE_IMAGE:?Set MANDATE_IMAGE to an immutable image reference}
+    init: true
+    command: ["node", "scripts/monitor.js", "--watch"]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+    restart: unless-stopped
+    cpus: "0.25"
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

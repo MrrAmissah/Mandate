@@ -32,3 +32,39 @@ Run the [framework exercise](INTEGRATIONS.md) separately with its pinned optiona
 | Independent review | Obtain review of the deployed boundaries and close or explicitly resolve findings with the accountable owner | Unreviewed consequential permissions or unresolved critical findings |
 
 Start with one restricted action and a short validity window. Keep a human able to stop the host and revoke access. On any stop condition, pause new executions, preserve the audit trail and reconcile outstanding reservations before resuming.
+
+## Verify a signed evidence directory
+
+An independent reviewer can bind the private evidence summaries to one environment, commit and immutable image. Use the offline checker as one release control. It verifies the signature, identity labels, timing, recovery limits and report hashes. The reviewer must inspect the underlying evidence, confirm who controlled each identity and verify the raw artifact digests in the private archive. The checker cannot establish those facts or deploy anything.
+
+Keep the directory outside the checkout. Create one JSON summary for each of `image`, `ingress`, `operators`, `tools`, `webhooks`, `load`, `paging`, `rotation`, `failover`, `recovery` and `review`. Use the check name plus `.json`. Cover all boundaries in the table above. For operators, include tenant isolation, revocation and independent authentication. For paging, include incident drill timings and acknowledgment. For rotation, include verification of historical and newly signed receipts.
+
+Each summary must carry these fields.
+
+| Field | Required value |
+|---|---|
+| `check` | Exact check name |
+| `target`, `commit`, `image` | Environment identifier, 40 lowercase hex digits, immutable `sha256:` followed by 64 lowercase hex digits |
+| `checkedAt` | UTC time in JavaScript `toISOString()` format within seven days before review |
+| `passed` | Boolean true after all acceptance conditions are met |
+| `artifactDigest` | SHA-256 digest of the retained raw evidence in the same format as the image digest |
+
+Capture the [private monitor](PRODUCTION_OPERATIONS.md#run-the-private-monitor) one-shot JSON as `monitor.json` within five minutes before review. Require `ok` true and no alerts. Obtain a fresh sample again at promotion. Capture the snapshot from the actual deployment identified by the index.
+
+Create `index.json` with these fields. Do not sign an incomplete or failing record.
+
+- `schema` is `mandate.release.v1`. Use the same `target`, `commit` and `image` as above.
+- `operator` and `reviewer` identify different people. Use lowercase identifiers for both people and target, starting with a letter or digit, followed by up to 95 letters, digits, dots, underscores or hyphens.
+- `migration` and `rolePolicy` match the deployed schema version and role configuration report. Verify these against the candidate's API health contract and database-role policy.
+- `reviewedAt` is UTC in the same format, at most 24 hours old. `verdict` must equal `approved` with numeric `unresolved` equal to zero.
+- `lossSeconds` and `restoreSeconds` are measured nonnegative whole seconds rounded up. They must not exceed the pre-agreed `rpoSeconds` and `rtoSeconds`.
+- `evidence` maps each of the twelve names, including `monitor`, to the lowercase 64-digit SHA-256 hex hash of the exact report bytes, without a prefix. Use regular files, at most 1 MiB per report and 32 KiB for the index.
+
+Have the reviewer produce `index.sig`, a raw detached Ed25519 signature of the exact index bytes via their approved signing process. Use a dedicated reviewer key. Keep the trusted public key and release expectations independently controlled outside the evidence bundle. Read the public key from an SPKI PEM file.
+
+```bash
+node scripts/qualify.js "$PRIVATE_EVIDENCE" "$TRUSTED_REVIEWER_PUBLIC_KEY" \
+  "$EXPECTED_TARGET" "$EXPECTED_COMMIT" "$EXPECTED_IMAGE_DIGEST" "$EXPECTED_REVIEWER"
+```
+
+Exit zero emits `release.evidence_verified`. Any rejection exits nonzero. Block promotion on rejection or on any change to the approved target configuration. Repeat the relevant drills, collect fresh summaries and request a new review. Never reuse receipt or operator keys for release approval.

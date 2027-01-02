@@ -107,6 +107,7 @@ MANDATE_API_KEY_SECRET_FILE="$fixture_dir/api-key" \
 MANDATE_PRIVATE_KEY_SECRET_FILE="$fixture_dir/private-key" \
 MANDATE_PUBLIC_KEY_SECRET_FILE="$fixture_dir/public-key"
 "${compose[@]}" -f deployment/compose.production.yaml config --quiet
+"${compose[@]}" -f deployment/compose.production.yaml -f deployment/monitor.compose.yaml config --quiet
 MANDATE_WEBHOOK_ENDPOINT_ID="whe_$(printf '%064d' 0)" \
 MANDATE_WEBHOOK_URL=https://example.org/mandate \
 MANDATE_WEBHOOK_SECRET_FILE="$fixture_dir/api-key" \

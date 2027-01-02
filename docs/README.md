@@ -4,6 +4,8 @@
 |---|---|
 | [Mandate Console](./CONSOLE.md) | Try local review, revocation and receipt verification |
 | [Reviewer inbox](./REVIEW_SERVICE.md) | Client certificates, operator access, review decisions and revocation |
+| [Tenant administration](./ADMINISTRATION.md) | Enrollment, revocation, emergency suspension and recovery |
+| [Release image](./RELEASE_IMAGE.md) | Image inventory, provenance, vulnerability scan and promotion limits |
 | [Mac verification](./MAC_VERIFICATION.md) | Test the container with a disposable PostgreSQL database |
 | [Release checks](./RELEASE_CHECKS.md) | Local proofs, deployment evidence and stop conditions |
 | [Policy guide](./POLICY.md) | Matching, constraints, overlapping mandates and revocation |
