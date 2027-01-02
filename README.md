@@ -68,6 +68,8 @@ The last `false` is expected. The demo changes the output hash on a copy of the 
 
 ### Mandate Console
 
+For assigned reviews against PostgreSQL, see the [certificate-authenticated reviewer inbox](./docs/REVIEW_SERVICE.md). It runs separately from the sandbox.
+
 Run `npm run console` after installing dependencies and open the local URL. Review a two-person approval, revoke a mandate and follow the audit trail. The [local Console](./docs/CONSOLE.md) uses sample data and temporary credentials.
 
 [![Mandate Console showing the review queue and recent decisions](./assets/console-v1.png)](./assets/console-v1.png)

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Review inbox · Mandate</title>
+  <link rel="stylesheet" href="/review.css">
+  <script type="module" src="/review.js"></script>
+</head>
+<body>
+  <header><div class="bar">
+    <img src="/logo.png" width="140" alt="Mandate">
+    <span id="environment"></span>
+    <span id="identity"></span>
+  </div></header>
+  <main>
+    <div class="bar">
+      <h1>Review inbox</h1>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+    <p id="notice" role="status" tabindex="-1"></p>
+    <section id="inbox" aria-label="Assigned requests"></section>
+  </main>
+  <dialog aria-labelledby="title">
+    <div class="bar"><h2 id="title">Review request</h2><button id="close" type="button">Close</button></div>
+    <div id="details"></div>
+    <form autocomplete="off">
+      <p>Approval allows a new policy check. It does not run the action.</p>
+      <label for="reason">Reason for your decision</label>
+      <textarea rows="3" maxlength="2000" required id="reason"></textarea>
+      <div class="actions">
+        <button value="REJECTED" class="danger">Reject</button>
+        <button value="APPROVED" class="primary">Approve</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

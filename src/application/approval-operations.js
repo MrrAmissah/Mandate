@@ -645,7 +645,7 @@ export async function cancelApprovalOperation({ view, ownership, approval, input
 }
 
 export async function decideAssignedApproval({
-  view, ownership, approval, input, authentication, decide, now = new Date()
+  view, ownership, approval, input, authentication, decide, expectedAssignmentId, expectedApproverId, now = new Date()
 }) {
   assertObject(input);
   if (['votes', 'approvalPolicy', 'requiredApprovals', 'approverId', 'credentialId'].some(field => Object.hasOwn(input, field))) {
@@ -658,6 +658,10 @@ export async function decideAssignedApproval({
   if (!approver) throw new DomainError('APPROVER_IDENTITY_REQUIRED', 'The authenticated credential is not bound to an active approver identity.', 403);
   const assignment = await getActiveApprovalAssignment(view, ownership, approval.id, { lock: true });
   if (!assignment) throw new DomainError('APPROVAL_UNASSIGNED', 'The approval has no active assignment.', 409);
+  if ((expectedAssignmentId !== undefined && assignment.id !== expectedAssignmentId) ||
+      (expectedApproverId !== undefined && approver.id !== expectedApproverId)) {
+    throw new DomainError('REVIEW_CHANGED', 'Refresh the assigned review before deciding.', 409);
+  }
   if (!assignment.eligibleApproverIds.includes(approver.id)) {
     throw new DomainError('APPROVER_NOT_ELIGIBLE', 'The authenticated approver is not eligible for this approval assignment.', 403);
   }

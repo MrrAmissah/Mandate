@@ -2,7 +2,7 @@
 
 The roadmap is ordered by trust dependency. A later phase must not be treated as complete while an earlier security boundary remains simulated.
 
-The [Console](./CONSOLE.md) supports local review with simulated identities. A hosted console still needs authenticated operators, tenant isolation and independent reviewer enforcement. The [container check](./MAC_VERIFICATION.md) provides local evidence only.
+The [Console](./CONSOLE.md) supports local review with simulated identities. The separate [reviewer inbox](./REVIEW_SERVICE.md) supports certificate-bound assignments and decisions. Hosted administration, identity provisioning and deployment qualification remain open. The [container check](./MAC_VERIFICATION.md) provides local evidence only.
 
 ## Release overview
 

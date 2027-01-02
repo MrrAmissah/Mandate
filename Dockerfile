@@ -16,6 +16,7 @@ WORKDIR /opt/mandate
 COPY --from=dependencies --chown=10001:10001 /opt/mandate/node_modules ./node_modules
 COPY --chown=10001:10001 package.json package-lock.json LICENSE openapi.yaml ./
 COPY --chown=10001:10001 src ./src
+COPY --chown=10001:10001 assets/mandate-raven.png ./assets/mandate-raven.png
 COPY --chown=10001:10001 scripts ./scripts
 COPY --chown=10001:10001 migrations ./migrations
 COPY --chown=10001:10001 packages ./packages

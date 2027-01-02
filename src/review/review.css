@@ -1,0 +1,45 @@
+* { box-sizing: border-box }
+:root { --line: #dfe1e6; --ink: #151519; --muted: #5e6069; --red: #b62416 }
+body { margin: 0; background: #f7f8fa; color: var(--ink); font: 15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif; overflow-wrap: anywhere }
+header { background: white; border-bottom: 1px solid var(--line); padding: 16px 0 }
+main,header .bar { width: min(92%,1000px); margin: auto }
+main { padding: clamp(24px,5vw,64px) 0 }
+.bar,.actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+#identity { font-size: 14px; color: var(--muted) }
+#environment { margin-right: auto; font-weight: 700; font-size: 12px; text-transform: uppercase }
+#environment:not(:empty) { padding: 3px 9px; background: #eef0f4; border-radius: 6px }
+#environment.live { color: var(--red); background: #ffedea }
+h1,h2,h3 { line-height: 1.25; margin: 0; letter-spacing: -.025em }
+h1 { font-size: clamp(26px,4vw,36px) }
+h3 { font-size: 17px }
+p,small,dt { color: var(--muted) }
+p { margin: 14px 0 24px }
+button,textarea { border: 1px solid #cfd1d6; border-radius: 8px; background: white; color: inherit; font: inherit; padding: 9px 16px }
+button { cursor: pointer; font-weight: 600; font-size: 14px }
+button:hover { background: #f0f1f3 }
+button:disabled { opacity: .5; cursor: wait }
+.primary { color: white; background: var(--ink); border-color: var(--ink) }
+.primary:hover { background: #34343b }
+.danger { color: var(--red); border-color: #e9b9b4 }
+:focus-visible { outline: 3px solid #dc3423; outline-offset: 3px }
+section:not(:empty),dialog { background: white; border: 1px solid var(--line); border-radius: 14px }
+article { display: grid; grid-template-columns: minmax(0,1.8fr) minmax(0,1fr) auto; gap: 18px; padding: 22px; align-items: center }
+article + article { border-top: 1px solid var(--line) }
+article span { display: block; font-size: 14px; margin-top: 4px }
+dialog { width: min(94%,660px); max-height: 92dvh; color: inherit; padding: clamp(18px,4vw,30px) }
+dialog::backdrop { background: #11131c75 }
+dl { display: grid; grid-template-columns: 130px minmax(0,1fr); gap: 10px; padding: 18px 0; border-block: 1px solid var(--line) }
+dd { margin: 0; white-space: pre-wrap; unicode-bidi: isolate }
+pre { white-space: pre-wrap; background: #f5f6f8; padding: 14px; border-radius: 8px; font-size: 14px }
+textarea { display: block; width: 100%; resize: vertical; margin: 8px 0 18px }
+label { font-weight: 600 }
+.actions { justify-content: flex-end }
+@media(max-width:640px) {
+  article { grid-template-columns: 1fr auto; padding: 16px; gap: 12px }
+  article div:first-child { grid-column: 1/-1 }
+  dl { display: block }
+  dt { font-size: 13px }
+  dd + dt { margin-top: 10px }
+  textarea { font-size: 16px }
+}
+article, dd, pre, #identity { overflow-wrap: anywhere; min-width: 0 }

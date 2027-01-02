@@ -1,3 +1,4 @@
+import { commitDecision } from '../application/commit-decision.js';
 import { publicApproval } from '../domain/approval-policy.js';
 import { recordSecurityEvent } from '../application/security-events.js';
 import {
@@ -8,7 +9,6 @@ import {
   createApprovalAssignment,
   createApproverGroup,
   createApproverIdentity,
-  decideAssignedApproval,
   disableApproverIdentity,
   getActiveApprovalAssignment,
   listApproverGroups,
@@ -18,7 +18,7 @@ import {
   revokeApproverCredentialBinding
 } from '../application/approval-operations.js';
 import { API_SCOPES, ownershipFrom, requireScope } from '../auth/authentication.js';
-import { createApprovalRequest, decideApproval } from '../domain/approvals.js';
+import { createApprovalRequest } from '../domain/approvals.js';
 import { DomainError } from '../domain/errors.js';
 import {
   logInternalError,
@@ -383,39 +383,7 @@ export function createApprovalOperationsHandler(runtime, fallback) {
           key: request.headers['idempotency-key'],
           fingerprint: requestFingerprint({ method, pathname: url.pathname, body }),
           execute: async (transaction) => {
-            const approval = await transaction.get('approvals', ownership, params.id);
-            if (!approval) throw new DomainError('APPROVAL_NOT_FOUND', 'The approval request does not exist.', 404);
-            const decisionNow = new Date();
-            const decided = await decideAssignedApproval({
-              view: transaction,
-              ownership,
-              approval,
-              input: body,
-              authentication,
-              decide: decideApproval,
-              now: decisionNow
-            });
-            await recordSecurityEvent({
-              transaction,
-              ownership,
-              authentication,
-              actorType: 'APPROVER',
-              actorId: decided.approver.id,
-              requestId,
-              type: decided.approval.status === 'PENDING' ? 'approval.vote_recorded' : 'approval.decided',
-              objectType: 'approval',
-              objectId: params.id,
-              data: {
-                decision: decided.candidate.status,
-                approverId: decided.approver.id,
-                credentialId: authentication.credentialId,
-                assignmentId: decided.assignment.id,
-                decisionReason: decided.candidate.decisionReason,
-                evidence: decided.candidate.decisionEvidence
-              },
-              now: decisionNow
-            });
-            return decided.approval;
+            return commitDecision({ transaction, ownership, authentication, requestId, id: params.id, body });
           }
         });
         return respond(200, publicApproval(result));
