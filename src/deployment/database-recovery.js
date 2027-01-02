@@ -1,3 +1,4 @@
+import { databaseTransport } from '../store/database-transport.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { chmod, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -69,8 +70,12 @@ function safeToolPath(value, fallback, code) {
 function postgresToolEnvironment(databaseUrl, databaseSsl = false) {
   const parsed = parseConnectionUrl(databaseUrl, 'DATABASE_TOOL_URL_INVALID');
   const url = new URL(parsed.raw);
-  const env = { ...process.env };
-  env.PGHOST = url.hostname;
+  const { ssl } = databaseTransport(databaseUrl, databaseSsl);
+  const env = { PATH: process.env.PATH };
+  for (const name of ['HOME', 'LANG', 'LC_ALL', 'PGSSLROOTCERT', 'PGSSLCERT', 'PGSSLKEY']) {
+    if (process.env[name]) env[name] = process.env[name];
+  }
+  env.PGHOST = url.hostname.replace(/^\[|\]$/g, '');
   env.PGDATABASE = parsed.databaseName;
   if (url.port) env.PGPORT = url.port;
   else delete env.PGPORT;
@@ -78,10 +83,7 @@ function postgresToolEnvironment(databaseUrl, databaseSsl = false) {
   else delete env.PGUSER;
   if (url.password) env.PGPASSWORD = decodeURIComponent(url.password);
   else delete env.PGPASSWORD;
-  const sslMode = url.searchParams.get('sslmode');
-  if (sslMode) env.PGSSLMODE = sslMode;
-  else if (databaseSsl) env.PGSSLMODE = 'require';
-  else delete env.PGSSLMODE;
+  env.PGSSLMODE = ssl ? 'verify-full' : 'disable';
   return env;
 }
 

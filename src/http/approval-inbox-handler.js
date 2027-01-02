@@ -6,7 +6,7 @@ import {
 import { API_SCOPES, ownershipFrom, requireScope } from '../auth/authentication.js';
 import { DomainError } from '../domain/errors.js';
 import { pageWindow, parsePageRequest } from './pagination.js';
-import { resolveRequestId, routeMatch, sendJson } from './utils.js';
+import { logInternalError, resolveRequestId, routeMatch, sendJson } from './utils.js';
 
 function approvalInboxRoute(method, pathname) {
   if (method !== 'GET') return false;
@@ -71,7 +71,7 @@ export function createApprovalInboxHandler(runtime, fallback) {
           }
         });
       }
-      console.error(error);
+      logInternalError(error, requestId);
       return respond(500, {
         error: {
           code: 'INTERNAL_ERROR',

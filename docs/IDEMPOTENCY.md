@@ -122,3 +122,9 @@ After the batch budget is spent, two index-aligned samples—expired rows and de
 ## Fixed approval thresholds
 
 [Quorum policies](./QUORUM.md) require distinct identities and credentials. A partial approval appends one immutable vote and a matching `approval.vote_recorded` event. The response remains `PENDING`. The deciding vote uses `approval.decided`. Replaying an earlier partial vote returns its original response even if the request has since closed.
+
+### Concurrent requests on one mandate
+
+Each PostgreSQL API instance queues authorization transactions for the same tenant, environment and mandate before obtaining a database connection. Different instances still rely on serializable transactions and database constraints. Retryable conflicts use randomized backoff between attempts. Configure `MANDATE_TRANSACTION_ATTEMPTS` between 1 and 12, default 4.
+
+An exhausted serialization or deadlock retry returns HTTP 503 with code `TRANSACTION_BUSY`. Retry the same API request with the same idempotency key, a bounded retry budget and jitter. Do not repeat an external tool call because an API request timed out. Reconcile the attempt and provider outcome first.

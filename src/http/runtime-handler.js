@@ -14,6 +14,7 @@ import { createApp } from '../app.js';
 import { createApprovalOperationsHandler } from './approval-operations-handler.js';
 import { paginate, parsePageRequest } from './pagination.js';
 import {
+  logInternalError,
   readJson,
   requestFingerprint,
   resolveRequestId,
@@ -359,7 +360,7 @@ export function createRuntimeHandler(runtime) {
           }
         });
       }
-      console.error(error);
+      logInternalError(error, requestId);
       return respond(500, {
         error: {
           code: 'INTERNAL_ERROR',

@@ -21,6 +21,7 @@ import { API_SCOPES, ownershipFrom, requireScope } from '../auth/authentication.
 import { createApprovalRequest, decideApproval } from '../domain/approvals.js';
 import { DomainError } from '../domain/errors.js';
 import {
+  logInternalError,
   readJson,
   requestFingerprint,
   resolveRequestId,
@@ -511,7 +512,7 @@ export function createApprovalOperationsHandler(runtime, fallback) {
           }
         });
       }
-      console.error(error);
+      logInternalError(error, requestId);
       return respond(500, {
         error: {
           code: 'INTERNAL_ERROR',

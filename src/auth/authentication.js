@@ -76,7 +76,7 @@ export function ownershipFrom(authentication) {
   });
 }
 
-export function createStoredApiKeyAuthenticator({ store, hashApiKey, verifyApiKey, assertCredentialUsable, now = () => new Date() }) {
+export function createStoredApiKeyAuthenticator({ store, ownership, hashApiKey, verifyApiKey, assertCredentialUsable, now = () => new Date() }) {
   return {
     async authenticate(secret) {
       let secretHash;
@@ -87,7 +87,9 @@ export function createStoredApiKeyAuthenticator({ store, hashApiKey, verifyApiKe
       }
       const observedAt = now();
       const credential = assertCredentialUsable(await store.findCredentialBySecretHash(secretHash), observedAt);
-      if (!verifyApiKey(secret, credential.secretHash)) {
+      if ((ownership && (credential.tenantId !== ownership.tenantId || credential.environment !== ownership.environment)) ||
+          (credential.environment === 'live' && (secret.length < 32 || credential.scopes.includes('*'))) ||
+          !verifyApiKey(secret, credential.secretHash)) {
         throw new DomainError('UNAUTHORIZED', 'A valid x-api-key header is required.', 401);
       }
       if (typeof store.markCredentialUsed === 'function') {

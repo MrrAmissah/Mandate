@@ -1,5 +1,5 @@
 import { createApiCredentialRecord, assertCredentialUsable, hashApiKey, verifyApiKey } from './auth/api-credentials.js';
-import { createStaticApiKeyAuthenticator, createStoredApiKeyAuthenticator } from './auth/authentication.js';
+import { API_SCOPES, createStaticApiKeyAuthenticator, createStoredApiKeyAuthenticator } from './auth/authentication.js';
 import { createReceiptSigner } from './crypto/receipt-signer.js';
 import { createStaticSigningKeyRegistry, PostgresSigningKeyRegistry } from './crypto/signing-key-registry.js';
 import { createApiHealth, parseApiHealthConfig } from './application/api-health.js';
@@ -55,6 +55,12 @@ export async function createRuntime({ env = process.env } = {}) {
     mode, environment, apiKey, scopes, privateKeyPem, publicKeyPem,
     keyIdConfigured: typeof env.MANDATE_KEY_ID === 'string' && env.MANDATE_KEY_ID.length > 0
   });
+
+  if (environment === 'live') {
+    if (!env.MANDATE_TENANT_ID) throw new Error('Live environments require an explicit tenant ID.');
+    if (apiKey === 'replace-with-a-long-random-secret' || !/^[!-~]{32,256}$/.test(apiKey)) throw new Error('Use a randomly generated live API key of 32–256 printable ASCII characters.');
+    if (scopes.some(scope => !Object.values(API_SCOPES).includes(scope))) throw new Error('Unknown live API scope.');
+  }
 
   const signer = createReceiptSigner({ privateKeyPem, publicKeyPem, keyId });
   const ownership = { tenantId, environment };
@@ -113,7 +119,7 @@ export async function createRuntime({ env = process.env } = {}) {
 
   return {
     mode, store, signer, signingKeys, health, webhookEndpoint: { ...ownership, id: env.MANDATE_WEBHOOK_ENDPOINT_ID },
-    authenticator: createStoredApiKeyAuthenticator({ store, hashApiKey, verifyApiKey, assertCredentialUsable }),
+    authenticator: createStoredApiKeyAuthenticator({ store, ownership, hashApiKey, verifyApiKey, assertCredentialUsable }),
     async close() {
       await Promise.all([store.close(), readinessPool.end()]);
     }

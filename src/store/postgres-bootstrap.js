@@ -43,22 +43,21 @@ export async function ensurePostgresBootstrap(store, {
         (tenant_id, environment, id, name, secret_hash, prefix, last_four, scopes, status,
          created_at, expires_at, revoked_at, revocation_reason, last_used_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'ACTIVE',$9,$10,NULL,NULL,NULL)
-       ON CONFLICT (tenant_id, environment, id) DO UPDATE SET
-         name = EXCLUDED.name,
-         secret_hash = CASE WHEN mandate.api_credentials.status = 'ACTIVE'
-           THEN EXCLUDED.secret_hash ELSE mandate.api_credentials.secret_hash END,
-         prefix = CASE WHEN mandate.api_credentials.status = 'ACTIVE'
-           THEN EXCLUDED.prefix ELSE mandate.api_credentials.prefix END,
-         last_four = CASE WHEN mandate.api_credentials.status = 'ACTIVE'
-           THEN EXCLUDED.last_four ELSE mandate.api_credentials.last_four END,
-         scopes = CASE WHEN mandate.api_credentials.status = 'ACTIVE'
-           THEN EXCLUDED.scopes ELSE mandate.api_credentials.scopes END,
-         expires_at = CASE WHEN mandate.api_credentials.status = 'ACTIVE'
-           THEN EXCLUDED.expires_at ELSE mandate.api_credentials.expires_at END`,
+       ON CONFLICT (tenant_id, environment, id) DO NOTHING`,
       [scope.tenantId, scope.environment, credential.id, credential.name,
         credential.secretHash, credential.prefix, credential.lastFour, credential.scopes,
         credential.createdAt, credential.expiresAt]
     );
+    // A restarting replica must not rotate secrets, broaden scopes or clear expiry.
+    const existing = await client.query(
+      `SELECT 1 FROM mandate.api_credentials c JOIN mandate.tenants t ON t.id=c.tenant_id
+       WHERE c.tenant_id=$1 AND c.environment=$2 AND c.id=$3 AND c.secret_hash=$4
+         AND c.scopes @> $5::text[] AND c.scopes <@ $5::text[]
+         AND t.status='ACTIVE' AND c.status='ACTIVE'
+         AND (c.expires_at IS NULL OR c.expires_at > clock_timestamp())`,
+      [scope.tenantId, scope.environment, credential.id, credential.secretHash, credential.scopes]
+    );
+    if (!existing.rowCount) throw new Error('Bootstrap credential is inactive or differs from persisted authority.');
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});

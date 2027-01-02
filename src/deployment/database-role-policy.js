@@ -1,5 +1,5 @@
 const RUNTIME_ROLE_IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
-export const DATABASE_ROLE_POLICY_VERSION = '2027-01-01.1';
+export const DATABASE_ROLE_POLICY_VERSION = '2027-01-02.1';
 
 const ROLE_ENVIRONMENT = Object.freeze({
   api: 'MANDATE_DATABASE_API_ROLE',
@@ -265,6 +265,9 @@ export function buildDatabaseRolePolicyStatements({
       statements.push(grantStatement(roles[roleKey], table, privileges));
     }
   }
+  // PostgreSQL requires UPDATE on at least one column for FOR UPDATE SKIP LOCKED.
+  // The metadata trigger always derives response_status from the immutable scope.
+  statements.push(`GRANT UPDATE (response_status) ON TABLE mandate.idempotency_records TO ${quoteRuntimeRole(roles.maintenance)};`);
   return Object.freeze(statements);
 }
 

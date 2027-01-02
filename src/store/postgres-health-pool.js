@@ -1,3 +1,4 @@
+import { databaseTransport } from './database-transport.js';
 export async function createPostgresHealthPool({
   connectionString,
   ssl = false,
@@ -11,9 +12,8 @@ export async function createPostgresHealthPool({
   const Pool = module.Pool ?? module.default?.Pool;
   if (!Pool) throw new Error('The pg package did not expose Pool.');
   return new Pool({
-    connectionString,
+    ...databaseTransport(connectionString, ssl),
     max: 1,
-    ssl,
     connectionTimeoutMillis
   });
 }

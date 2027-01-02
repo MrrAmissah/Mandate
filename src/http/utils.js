@@ -67,3 +67,10 @@ export function routeMatch(pathname, pattern) {
   }
   return params;
 }
+
+// Database exceptions can include SQL, credentials or row contents.
+export function logInternalError(error, requestId) {
+  const category = ['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', '53300', '57P01', '42501'].includes(error?.code)
+    ? error.code : 'UNEXPECTED';
+  console.error(JSON.stringify({ event: 'api.internal_error', requestId, category }));
+}

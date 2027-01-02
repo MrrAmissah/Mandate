@@ -117,6 +117,7 @@ paths:
               properties:
                 endpointId: { type: string, pattern: '^whe_[a-f0-9]{64}$' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '201':
           description: Subscription enabled
@@ -137,6 +138,7 @@ paths:
         - { $ref: '#/components/parameters/WebhookMutationKey' }
         - { $ref: '#/components/parameters/WebhookSubscriptionId' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200':
           description: Subscription disabled
@@ -195,6 +197,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CreateMandateRequest' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '201': { $ref: '#/components/responses/MandateResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -256,6 +259,7 @@ paths:
               properties:
                 reason: { type: string, minLength: 1, maxLength: 1000 }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/MandateResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -278,6 +282,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CreateApproverIdentityRequest' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '201': { $ref: '#/components/responses/ApproverIdentityResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -323,6 +328,7 @@ paths:
               properties:
                 reason: { type: string, minLength: 1, maxLength: 1000 }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/ApproverIdentityResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -346,6 +352,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/BindApproverCredentialRequest' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '201': { $ref: '#/components/responses/ApproverCredentialBindingResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -375,6 +382,7 @@ paths:
                 credentialId: { type: string, pattern: '^key_.+' }
                 reason: { type: string, minLength: 1, maxLength: 1000 }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/ApproverCredentialBindingResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -402,6 +410,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '201': { $ref: '#/components/responses/ApproverGroupResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -446,6 +455,7 @@ paths:
               properties:
                 approverId: { type: string, pattern: '^apv_.+' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '201': { $ref: '#/components/responses/ApproverGroupMembershipResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -475,6 +485,7 @@ paths:
               properties:
                 reason: { type: string, minLength: 1, maxLength: 1000 }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/ApproverGroupMembershipResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -498,6 +509,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CreateApprovalRequest' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '201': { $ref: '#/components/responses/AssignedApprovalResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -587,6 +599,7 @@ paths:
                   description: Immutable HTTPS references only. Mandate does not fetch or persist referenced content; API metadata is capped at 15 KiB and PostgreSQL retains a 16 KiB hard ceiling.
                   items: { $ref: '#/components/schemas/ApprovalDecisionEvidenceReference' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/ApprovalResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -617,6 +630,7 @@ paths:
                 assignment: { $ref: '#/components/schemas/ApprovalAssignmentSelector' }
                 reason: { type: string, minLength: 1, maxLength: 1000 }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/ReassignmentResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -646,6 +660,7 @@ paths:
               properties:
                 reason: { type: string, minLength: 1, maxLength: 1000 }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/ApprovalResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -719,6 +734,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/AuthorizationRequest' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/DecisionResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -775,6 +791,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ReserveActionAttemptRequest' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '201': { $ref: '#/components/responses/ActionAttemptResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -833,6 +850,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CompleteActionAttemptRequest' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/ActionAttemptResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -857,6 +875,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CancelActionAttemptRequest' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200': { $ref: '#/components/responses/ActionAttemptResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -970,6 +989,7 @@ paths:
               properties:
                 receipt: { $ref: '#/components/schemas/Receipt' }
       responses:
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '200':
           description: Verification result
@@ -1166,7 +1186,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
     ServiceUnavailable:
-      description: Receipt signing is unavailable; code SIGNING_KEY_NOT_ACTIVE
+      description: Transaction retry limit reached (TRANSACTION_BUSY) or signing unavailable (SIGNING_KEY_NOT_ACTIVE)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }

@@ -11,6 +11,9 @@ export function createReceiptSigner({ privateKeyPem, publicKeyPem, keyId = 'loca
   let privateKey;
   let publicKey;
 
+  if (Boolean(privateKeyPem) !== Boolean(publicKeyPem)) {
+    throw new Error('Both receipt signing keys must be supplied together.');
+  }
   if (privateKeyPem && publicKeyPem) {
     privateKey = createPrivateKey(privateKeyPem.replaceAll('\\n', '\n'));
     publicKey = createPublicKey(publicKeyPem.replaceAll('\\n', '\n'));
@@ -18,6 +21,11 @@ export function createReceiptSigner({ privateKeyPem, publicKeyPem, keyId = 'loca
     const pair = generateKeyPairSync('ed25519');
     privateKey = pair.privateKey;
     publicKey = pair.publicKey;
+  }
+
+  if (privateKey.asymmetricKeyType !== 'ed25519' || publicKey.asymmetricKeyType !== 'ed25519' ||
+      !createPublicKey(privateKey).equals(publicKey)) {
+    throw new Error('Receipt signing requires a matching Ed25519 key pair.');
   }
 
   return {

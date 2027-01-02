@@ -11,7 +11,7 @@ Mandate database recovery is an operator-controlled workflow. It does not create
 - Restore targets must already exist and must use the `mandate_restore_` prefix.
 - Never point a restore drill at production, staging, or another long-lived database.
 - The restore command does not drop or create a database. Database lifecycle remains an explicit infrastructure responsibility.
-- Set `MANDATE_DATABASE_SSL=true` when the database requires TLS unless the PostgreSQL URL already supplies an explicit `sslmode`.
+- For remote connections set `MANDATE_DATABASE_SSL=true` or supply `sslmode=verify-full`. Both the Node client and the PostgreSQL tools require trusted certificates and matching hosts. Configure the issuing CA for Node with `NODE_EXTRA_CA_CERTS` and for libpq with `PGSSLROOTCERT`. Only loopback may use plaintext. URL overrides other than `application_name` and `sslmode=verify-full` are rejected.
 
 ## Create a backup
 

@@ -102,7 +102,7 @@ Role intent:
 - Action-attempt expiry: `action_attempts` expiry plus audit/outbox inserts only.
 - Approval expiry: approval/assignment expiry plus audit/outbox inserts only; no action-attempt mutation.
 - Outbox: outbox claims/completion and immutable attempt inserts only.
-- Maintenance: idempotency inspection/deletion only.
+- Maintenance can inspect and delete idempotency records. PostgreSQL needs update authority on at least one column for the cleanup job to acquire row locks with `SKIP LOCKED`. Role policy `2027-01-02.1` grants column-level update only on `response_status`. The metadata trigger derives this value from scope on every attempted change. Reapply the role policy before enabling cleanup. Never grant table-wide update or disable this trigger.
 - Operator: bounded dead-letter inspection/replay and its audit evidence only.
 
 Real PostgreSQL role tests prove the two expiry workers cannot mutate each other's domain tables.
@@ -180,3 +180,11 @@ Before consequential autonomous use, the repository still cannot choose or prove
 - container image vulnerability scanning, SBOM/provenance and release promotion controls.
 
 These are explicit go-live gates, not reasons to couple Mandate core runtime to a particular cloud.
+
+## Upgrading an existing deployment
+
+1. Inventory every API instance by tenant, environment and signing key. Each instance accepts credentials for its configured tenant and environment only. Provision a separate runtime for each signing domain before switching traffic. Suspend a tenant to prevent subsequent authentication. Stop in-flight actions separately.
+2. Provision a matching Ed25519 key pair and set the explicit key ID. A retired key cannot be promoted by restarting an old replica. Follow [key rotation](SIGNING_KEYS.md).
+3. For a live bootstrap key use at least 32 random bytes encoded as base64url. Configure an explicit tenant, non-wildcard scopes and a unique credential ID. Restarting with the same ID and different secret or scopes fails. A restart cannot extend the credential expiry. To rotate, provision a fresh ID and key, verify the new instance, drain the old instance and revoke the old credential in the credential store. Remove stale secrets from all replicas.
+4. For remote PostgreSQL set `MANDATE_DATABASE_SSL=true`. Provision the issuing CA in the runtime trust store, including the worker and migration jobs. See [database recovery](DATABASE_RECOVERY.md) for libpq trust configuration. The reference Compose network requires a certificate matching the database hostname.
+5. Apply migrations, quiesce the runtime roles and reapply the database role policy. Test the entire request path under the named roles before routing traffic.

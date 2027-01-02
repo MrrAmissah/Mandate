@@ -1,3 +1,13 @@
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { generateKeyPairSync } from 'node:crypto';
+import { createRuntime } from '../src/runtime.js';
+import { createServerHandler } from '../src/http/server-handler.js';
+import { deleteExpiredIdempotencyBatch } from '../src/application/idempotency-retention.js';
+import { OutboxDispatcher } from '../src/outbox/dispatcher.js';
+import { PostgresOutboxQueue } from '../src/outbox/postgres-outbox-queue.js';
+import { endpointId, webhookHandler } from '../src/webhooks/worker.js';
+import { DELIVERY } from '../src/webhooks/subscriptions.js';
 import { PostgresStore } from '../src/store/postgres-store.js';
 import { createApiCredential } from '../src/auth/api-credentials.js';
 import { createMandate } from '../src/domain/mandates.js';
@@ -35,6 +45,128 @@ function roleConnectionString(connectionString, role, password) {
   url.username = role;
   url.password = password;
   return url.toString();
+}
+
+async function verifyLiveRuntime({ apiUrl, workerPool, cleanupPool, suffix }) {
+  const ownership = { tenantId: 'ten_live_' + suffix, environment: 'live' };
+  const key = randomUUID();
+  const signing = generateKeyPairSync('ed25519');
+  const url = 'https://hooks.example.com/approval';
+  const runtime = await createRuntime({ env: {
+    DATABASE_URL: apiUrl, MANDATE_STORE: 'postgres', MANDATE_ENVIRONMENT: 'live',
+    MANDATE_TENANT_ID: ownership.tenantId, MANDATE_API_KEY: key,
+    MANDATE_API_CREDENTIAL_ID: 'key_owner_' + suffix,
+    MANDATE_API_SCOPES: 'mandates:write,approvers:write,webhooks:write,webhooks:read',
+    MANDATE_WEBHOOK_ENDPOINT_ID: endpointId(url),
+    MANDATE_KEY_ID: 'key_signing_' + suffix,
+    MANDATE_PRIVATE_KEY_PEM: signing.privateKey.export({ format: 'pem', type: 'pkcs8' }),
+    MANDATE_PUBLIC_KEY_PEM: signing.publicKey.export({ format: 'pem', type: 'spki' })
+  } });
+  const server = createServer(createServerHandler(runtime));
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const call = async (path, body, secret = key) => {
+      const res = await fetch(base + '/v1/' + path, {
+        method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(5000),
+        headers: { 'x-api-key': secret, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+        body: JSON.stringify(body)
+      });
+      const result = await res.json();
+      assert.ok(res.ok, path + ' ' + res.status + ' ' + result.error?.code);
+      return result;
+    };
+    const issue = async (name, scopes) => {
+      const pair = createApiCredential({ ...ownership, name, scopes });
+      await runtime.store.save('apiCredentials', ownership, pair.credential);
+      return pair;
+    };
+    const agent = await issue('agent', ['authorizations:write', 'approvals:write',
+      'approvals:read', 'action_attempts:write', 'receipts:write', 'receipts:read']);
+    const reviewers = [];
+    const group = await call('approver-groups', { name: 'Release' });
+    const approverIds = [];
+    for (const name of ['Alice', 'Bob']) {
+      const reviewer = await issue(name, ['approvals:decide', 'approval_inbox:read']);
+      const actor = await call('approver-identities', { displayName: name, credentialId: reviewer.credential.id });
+      await call('approver-groups/' + group.id + '/members', { approverId: actor.id });
+      approverIds.push(actor.id);
+      reviewers.push(reviewer.secret);
+    }
+    const subscription = await call('webhook-subscriptions', { endpointId: endpointId(url) });
+    const mandate = await call('mandates', {
+      principalId: 'owner', agentId: 'agent', purpose: 'Release reviewed totals',
+      resources: ['report'], allowedActions: ['release'], approvalRequiredActions: ['release'],
+      constraints: { max: { rows: 50 } },
+      approvalPolicy: { groupId: group.id, approverIds, requiredApprovals: 2 }
+    });
+    const request = {
+      mandateId: mandate.id, agentId: 'agent', resource: 'report', action: 'release', context: { rows: 5 }
+    };
+    assert.equal((await call('authorize', request, agent.secret)).outcome, 'REQUIRE_APPROVAL');
+    const approval = await call('approvals', {
+      ...request, assignment: { type: 'GROUP', id: group.id },
+      summary: 'Release totals', expiresAt: new Date(Date.now() + 60000).toISOString()
+    }, agent.secret);
+    for (const [index, secret] of reviewers.entries()) {
+      const inbox = await call('approval-inbox/' + approval.id, undefined, secret);
+      assert.deepEqual(inbox.context, request.context);
+      const vote = await call('approvals/' + approval.id + '/decide', { decision: 'APPROVED' }, secret);
+      assert.equal(vote.status, index === 0 ? 'PENDING' : 'APPROVED');
+    }
+    const decision = await call('authorize', { ...request, approvalId: approval.id }, agent.secret);
+    assert.equal(decision.outcome, 'ALLOW');
+    assert.equal((await call('approvals/' + approval.id, undefined, agent.secret)).status, 'CONSUMED');
+    const attempt = await call('action-attempts', { decisionId: decision.id }, agent.secret);
+    const completed = await call('action-attempts/' + attempt.id + '/complete', {
+      executionStatus: 'SUCCEEDED', tool: 'report.release',
+      inputHash: 'sha256:' + 'a'.repeat(64), outputHash: 'sha256:' + 'b'.repeat(64)
+    }, agent.secret);
+    assert.equal(completed.status, 'COMPLETED');
+    const receipt = await call('receipts', { actionAttemptId: attempt.id }, agent.secret);
+    assert.equal((await call('receipts/verify', { receipt }, agent.secret)).valid, true);
+    const correction = await call('receipts/' + receipt.id + '/supersede', { reason: 'Test correction' }, agent.secret);
+    assert.equal((await call('receipts/verify', { receipt: correction }, agent.secret)).valid, true);
+
+    const queue = new PostgresOutboxQueue(workerPool);
+    const received = [];
+    const handler = webhookHandler({
+      ...ownership, view: { queryable: workerPool }, url, secret: randomUUID(),
+      send: async ({ body }) => received.push(JSON.parse(body))
+    });
+    const worker = new OutboxDispatcher({
+      scope: ownership, workerId: 'role-proof', queue, now: () => queue.databaseNow(),
+      handlers: { [DELIVERY]: handler }
+    });
+    for (let i = 0; i < 3; i++) assert.equal((await worker.pollOnce()).kind, 'PROCESSED');
+    assert.equal((await worker.pollOnce()).kind, 'IDLE');
+    assert.deepEqual(received.map(item => item.type).sort(),
+      ['approval.decided', 'approval.requested', 'approval.vote_recorded']);
+    const deliveries = await call('webhook-subscriptions/' + subscription.id + '/deliveries');
+    assert.equal(deliveries.items.length, 3);
+    for (const item of deliveries.items) {
+      assert.equal(item.status, 'PROCESSED');
+      assert.ok(received.some(event => event.id === item.auditEventId && event.approvalId === approval.id));
+    }
+    assert.equal((await deleteExpiredIdempotencyBatch(cleanupPool, ownership)).deletedCount, 0);
+    const locked = await cleanupPool.query(
+      `UPDATE mandate.idempotency_records SET response_status=418
+       WHERE tenant_id=$1 AND environment='live' AND scope='authorize' RETURNING response_status`,
+      [ownership.tenantId]);
+    assert.equal(locked.rowCount, 2);
+    assert.ok(locked.rows.every(row => row.response_status === 200));
+    await assert.rejects(cleanupPool.query(
+      'UPDATE mandate.idempotency_records SET response_body=response_body WHERE false'), { code: '42501' });
+    const columns = await cleanupPool.query(
+      `SELECT column_name FROM information_schema.column_privileges
+       WHERE grantee=current_user AND table_schema='mandate' AND table_name='idempotency_records'
+       AND privilege_type='UPDATE'`);
+    assert.deepEqual(columns.rows.map(row => row.column_name), ['response_status']);
+  } finally {
+    server.close();
+    await runtime.close();
+  }
 }
 
 async function tablePrivilege(client, role, table, action) {
@@ -217,10 +349,14 @@ postgresTest('database role policy quiesces sessions and removes current, future
       `ALTER TYPE ${quoteIdentifier(customSchema)}.${quoteIdentifier(ownedType)} OWNER TO ${quoteServerIdentifier(deploymentRoleName)}`
     );
 
+    const workerPassword = randomUUID();
+    const cleanupPassword = randomUUID();
+    await client.query(`ALTER ROLE ${quoteIdentifier(roles.outbox)} LOGIN PASSWORD ${quoteLiteral(workerPassword)}`);
+    await client.query(`ALTER ROLE ${quoteIdentifier(roles.maintenance)} LOGIN PASSWORD ${quoteLiteral(cleanupPassword)}`);
     const result = await applyDatabaseRolePolicy(client, { roles });
     assert.equal(result.roles.api, roles.api);
     assert.equal(result.roles.approvalExpiry, roles.approvalExpiry);
-    assert.equal(result.policyVersion, '2027-01-01.1');
+    assert.equal(result.policyVersion, '2027-01-02.1');
     assert.ok(result.schemaNames.includes('mandate'));
     assert.ok(result.schemaNames.includes('public'));
     assert.ok(result.schemaNames.includes(customSchema));
@@ -332,6 +468,17 @@ postgresTest('database role policy quiesces sessions and removes current, future
     assert.equal(await store.transaction(tx => lockReceiptForSupersession(tx, ownership, 'rcp_missing')), null);
     await runtimePool.end();
     runtimePool = null;
+
+    const workerPool = new Pool({ connectionString: roleConnectionString(databaseUrl, roles.outbox, workerPassword) });
+    const cleanupPool = new Pool({ connectionString: roleConnectionString(databaseUrl, roles.maintenance, cleanupPassword) });
+    try {
+      await verifyLiveRuntime({
+        apiUrl: roleConnectionString(databaseUrl, roles.api, apiPassword),
+        workerPool, cleanupPool, suffix
+      });
+    } finally {
+      await Promise.all([workerPool.end(), cleanupPool.end()]);
+    }
 
     await client.query(`CREATE TABLE mandate.${quoteIdentifier(futureTable)} (id integer)`);
     await client.query(`CREATE SEQUENCE mandate.${quoteIdentifier(futureSequence)}`);

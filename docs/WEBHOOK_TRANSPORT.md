@@ -45,4 +45,16 @@ The helper returns a boolean. It has no persistent replay cache. A valid signatu
 - The default five-second deadline covers DNS, connection, upload and response headers. The accepted range is 1–30,000 milliseconds. Budget for this inside the outbox lease. Cancellation stops local waiting but cannot retract data sent to the receiver.
 - Only a completed upload followed by 2xx counts as success. The response body is discarded. Treat non-2xx, timeout and network failures as uncertain delivery. Log only safe error codes such as `WEBHOOK_HTTP_503`, never secrets, signatures or payloads.
 
-Run `node --test test/webhook-transport.test.js` for deterministic signing, DNS, request and cancellation checks. The tests substitute DNS and HTTPS calls. Verify a real receiver with isolated test data and its deployment-specific egress rules before enabling live notifications.
+## Local HTTPS verification
+
+Use Node.js 22 and the OpenSSL 3 command-line tool from the repository root.
+
+```sh
+node --test test/webhook-transport.test.js test/webhook-tls.test.js
+```
+
+The transport suite substitutes DNS and HTTP responses for deterministic boundary and cancellation checks. The TLS test starts a real HTTPS receiver on a random loopback port. OpenSSL creates a fresh test key and certificate in a private temporary directory. The test removes the directory before starting the server. No system trust store change is required.
+
+Only the test substitutes a DNS answer, routes the socket to loopback and trusts the ephemeral certificate for individual requests. The sender checks the original hostname, negotiates TLS, sends the actual signed bytes and reads the HTTP response. The test verifies the signature at the receiver and checks modified bytes, wrong secrets, untrusted certificates, hostname mismatches, redirects and temporary server failures. A separate loopback DNS answer must still fail before socket creation.
+
+This proves the local transport exchange. It does not exercise public DNS, deployment egress controls, a third-party receiver or durable deduplication. Verify those separately with isolated test data before enabling live notifications.

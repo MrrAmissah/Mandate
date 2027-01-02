@@ -20,3 +20,7 @@ Mandate-API signs receipts with Ed25519. Private keys remain outside PostgreSQL;
 5. Revoke a key only for compromise or invalid issuance; revocation intentionally causes ordinary verification to fail.
 
 Private key material must never be inserted into the `signing_keys` table, logs, audit events, or API responses.
+
+## Rollback after rotation
+
+A replica configured with a retired key now fails registration. Redeploy a compatible binary with the current key or issue a fresh key ID and pair. Never restore old secrets to reverse a software release. Missing halves, mismatched keys and other algorithms fail startup. After rollout, test a new signature and verify an earlier receipt with the retained public key. If the earlier key was revoked for compromise, expect normal verification to reject it.

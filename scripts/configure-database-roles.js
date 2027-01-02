@@ -1,3 +1,4 @@
+import { databaseTransport } from '../src/store/database-transport.js';
 import { Pool } from 'pg';
 import {
   applyDatabaseRolePolicy,
@@ -14,9 +15,8 @@ function booleanValue(value, fallback = false) {
 async function main(env = process.env) {
   if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required for database role configuration.');
   const pool = new Pool({
-    connectionString: env.DATABASE_URL,
-    max: 1,
-    ssl: booleanValue(env.MANDATE_DATABASE_SSL, false) ? { rejectUnauthorized: true } : false
+    ...databaseTransport(env.DATABASE_URL, booleanValue(env.MANDATE_DATABASE_SSL, false)),
+    max: 1
   });
   const client = await pool.connect();
   try {

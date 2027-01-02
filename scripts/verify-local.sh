@@ -8,7 +8,7 @@ if [[ $# -gt 1 || ( $mode != --full && $mode != --no-image ) ]]; then
   exit 2
 fi
 unset DATABASE_URL PGDATABASE PGHOST PGPORT PGUSER PGPASSWORD PGSERVICE PGOPTIONS
-for tool in node python3 npm initdb pg_ctl pg_dump pg_restore; do
+for tool in node python3 npm openssl initdb pg_ctl pg_dump pg_restore; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 for tool in initdb pg_ctl pg_dump pg_restore; do
@@ -51,6 +51,11 @@ secret=$(node -p 'crypto.randomBytes(32).toString("hex")')
 printf '%s\n' "$secret" > "$tmp/password"
 initdb -D "$cluster" -U mandate --locale=C --encoding=UTF8 --auth=scram-sha-256 --pwfile="$tmp/password" >/dev/null
 rm "$tmp/password"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -sha256 \
+  -subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1' \
+  -keyout "$cluster/server.key" -out "$cluster/server.crt" 2>"$tmp/cert.log"
+chmod 600 "$cluster/server.key"
+printf '%s\n' 'ssl=on' >> "$cluster/postgresql.conf"
 pg_ctl -D "$cluster" -l "$tmp/postgres.log" -o "-p $port -k '' -h 127.0.0.1" -w start
 export DATABASE_URL="postgresql://mandate:$secret@127.0.0.1:$port/postgres"
 node --input-type=module <<'JS'
@@ -60,7 +65,10 @@ await client.connect();
 try { await client.query('CREATE DATABASE mandate'); } finally { await client.end(); }
 JS
 export DATABASE_URL="postgresql://mandate:$secret@127.0.0.1:$port/mandate"
+node scripts/check-database-tls.js --untrusted
+NODE_EXTRA_CA_CERTS="$cluster/server.crt" node scripts/check-database-tls.js
 npm run migrate
+NODE_EXTRA_CA_CERTS="$cluster/server.crt" node scripts/check-local-load.js --postgres
 npm run test:postgres | tee "$tmp/integration.tap"
 grep -Eq "^# skipped 0$" "$tmp/integration.tap" || { echo "Incomplete PostgreSQL suite" >&2; exit 1; }
 unset DATABASE_URL secret

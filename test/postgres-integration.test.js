@@ -191,18 +191,21 @@ integration('serializable authorization permits exactly one final mandate use', 
   const tenantId = unique('ten_limit');
   const secret = `limit-secret-${randomUUID()}`;
   const store = await makeStore();
+  const replica = await makeStore();
   try {
     await bootstrap(store, { tenantId, secret, credentialId: unique('key_limit') });
-    await withServer(store, async (baseUrl) => {
+    await withServer(store, async (baseUrl) => withServer(replica, async (otherUrl) => {
       const created = await createMandate(baseUrl, secret, { maxUses: 1 });
       const results = await Promise.all([
         authorize(baseUrl, secret, created.body.id),
-        authorize(baseUrl, secret, created.body.id)
+        authorize(otherUrl, secret, created.body.id)
       ]);
       assert.deepEqual(results.map(({ body }) => body.outcome).sort(), ['ALLOW', 'DENY']);
       assert.equal(results.find(({ body }) => body.outcome === 'DENY').body.reasonCode, 'USE_LIMIT_REACHED');
-    });
+    }));
+    assert.equal(store.authorizationQueues.size + replica.authorizationQueues.size, 0);
   } finally {
+    await replica.close();
     await store.close();
   }
 });

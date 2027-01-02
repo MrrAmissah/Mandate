@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { databaseTransport } from './database-transport.js';
 import { DomainError } from '../domain/errors.js';
 
 const ENVIRONMENTS = new Set(['test', 'live']);
@@ -233,7 +235,9 @@ class PostgresView {
 
   async findCredentialBySecretHash(secretHash) {
     const result = await this.queryable.query(
-      'SELECT * FROM mandate.api_credentials WHERE secret_hash = $1',
+      `SELECT c.* FROM mandate.api_credentials c
+       JOIN mandate.tenants t ON t.id = c.tenant_id
+       WHERE c.secret_hash = $1 AND t.status = 'ACTIVE'`,
       [secretHash]
     );
     return credentialFromRow(result.rows[0]);
@@ -245,8 +249,10 @@ class PostgresView {
        SET last_used_at = GREATEST(COALESCE(last_used_at, '-infinity'::timestamptz), $4::timestamptz)
        WHERE tenant_id = $1 AND environment = $2 AND id = $3
          AND status = 'ACTIVE'
-         AND (expires_at IS NULL OR expires_at > $4::timestamptz)`,
-      [credential.tenantId, credential.environment, credential.id, now.toISOString()]
+         AND secret_hash = $5 AND scopes = $6::text[]
+         AND EXISTS (SELECT 1 FROM mandate.tenants WHERE id=$1 AND status='ACTIVE')
+         AND (expires_at IS NULL OR expires_at > GREATEST(clock_timestamp(), $4::timestamptz))`,
+      [credential.tenantId, credential.environment, credential.id, now.toISOString(), credential.secretHash, credential.scopes]
     );
     return result.rowCount === 1;
   }
@@ -440,11 +446,37 @@ export class PostgresStore extends PostgresView {
   constructor(pool, { maximumTransactionAttempts = 4 } = {}) {
     super(pool);
     this.pool = pool;
+    if (!Number.isInteger(maximumTransactionAttempts) || maximumTransactionAttempts < 1 || maximumTransactionAttempts > 12) {
+      throw new TypeError('Transaction attempts must be between 1 and 12.');
+    }
     this.maximumTransactionAttempts = maximumTransactionAttempts;
+    this.authorizationQueues = new Map();
   }
 
-  async transaction(work) {
+  async transaction(work, { authorizationKey } = {}) {
+    // Queue local contenders before acquiring a connection or taking a snapshot.
+    // Other replicas still compete under PostgreSQL serializable isolation.
+    if (!authorizationKey) return this.runTransaction(work);
+    const previous = this.authorizationQueues.get(authorizationKey);
+    const { promise, resolve } = Promise.withResolvers();
+    this.authorizationQueues.set(authorizationKey, promise);
+    try {
+      if (previous) await previous;
+      return await this.runTransaction(work);
+    } finally {
+      resolve();
+      if (this.authorizationQueues.get(authorizationKey) === promise) {
+        this.authorizationQueues.delete(authorizationKey);
+      }
+    }
+  }
+
+  async runTransaction(work) {
     for (let attempt = 1; attempt <= this.maximumTransactionAttempts; attempt += 1) {
+      if (attempt > 1) {
+        const ceiling = Math.min(200, 10 * 2 ** (attempt - 2));
+        await delay(Math.ceil(ceiling * (0.5 + Math.random() * 0.5)));
+      }
       const client = await this.pool.connect();
       try {
         await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
@@ -454,6 +486,9 @@ export class PostgresStore extends PostgresView {
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
         if (RETRYABLE_CODES.has(error.code) && attempt < this.maximumTransactionAttempts) continue;
+        if (error.code === '40001' || error.code === '40P01') {
+          throw new DomainError('TRANSACTION_BUSY', 'Retry the same request with its original idempotency key.', 503);
+        }
         throw translatePostgresDomainError(error);
       } finally {
         client.release();
@@ -505,5 +540,5 @@ export async function createPostgresPool({ connectionString, max = 10, ssl = fal
   const module = await import('pg');
   const Pool = module.Pool ?? module.default?.Pool;
   if (!Pool) throw new Error('The pg package did not expose Pool.');
-  return new Pool({ connectionString, max, ssl });
+  return new Pool({ ...databaseTransport(connectionString, ssl), max, connectionTimeoutMillis: 10000 });
 }

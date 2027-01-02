@@ -162,7 +162,7 @@ The API starts on `http://localhost:8787`.
 
 ### Verify locally
 
-Run `npm run verify:local` with Node.js 22.23.1, PostgreSQL 16 server and client tools on PATH, Docker and Compose v2. Run as a regular user. The script installs dependencies in a temporary copy, checks the code, runs the demo, builds the verifier package, and tests migrations and recovery against a disposable PostgreSQL cluster. It ignores an inherited `DATABASE_URL`. It also builds the production image, checks the configured user and Node version, and validates Compose.
+Run `npm run verify:local` with Node.js 22.23.1, Python 3.10+, OpenSSL 3, PostgreSQL 16 server and client tools on PATH, Docker and Compose v2. Run as a regular user. The script installs dependencies in a temporary copy, checks the code, runs the demo, builds the verifier package, and tests migrations and recovery against a disposable PostgreSQL cluster. It ignores an inherited `DATABASE_URL`. It also builds the production image, checks the configured user and Node version, and validates Compose.
 
 Without a Docker daemon, use `npm run verify:local -- --no-image`. This still requires Compose v2. It skips the image build and runtime checks, so it gives only a partial result.
 
@@ -375,5 +375,7 @@ See [`openapi.yaml`](./openapi.yaml) for the v0.13.0 development contract.
 - API readiness requires migration `018_approval_context`, which also implies the migration-013 inbox indexes and migration-014 database-time deadline enforcement are present.
 
 ## Not production-ready yet
+
+Read the [release checklist](./docs/RELEASE_CHECKS.md) before connecting live tools. For a local integration test, run the [MCP, LangChain and LangGraph example](./docs/INTEGRATIONS.md) against the sample server.
 
 The repository now has durable PostgreSQL state, durable single-approver/group assignment authority, an authority-scoped approver inbox, database-time approval expiry, separate least-privilege expiry workers, controlled dead-letter operations, snapshot-consistent recovery proof and a deployment-neutral supervision baseline. It is still **not ready for consequential autonomous production use** until the chosen deployment supplies and proves the remaining external controls: TLS termination and firewall/trusted-proxy policy, paging and centralized logs/SIEM, production backup scheduling/PITR with measured RPO/RTO, HA/failover where required, an approved live dead-letter replay process, an externally reviewed real delivery handler, container vulnerability/SBOM/provenance controls, and independent review of the protected integrations described in the roadmap.

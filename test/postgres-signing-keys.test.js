@@ -28,6 +28,7 @@ postgresTest('PostgreSQL signing-key rotation preserves historical verification 
     const oldPayload = { id: 'rcpt_old', keyId: first.keyId, algorithm: first.algorithm };
     const oldSignature = first.signPayload(oldPayload);
     await registry.registerActive(second);
+    await assert.rejects(registry.registerActive(first), /SIGNING_KEY_RETIRED/);
     const keys = await registry.listDiscoverable();
     assert.deepEqual(keys.map((key) => [key.keyId, key.status]), [
       ['key_rotation_second', 'ACTIVE'],

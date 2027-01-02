@@ -7,8 +7,8 @@ The roadmap is ordered by trust dependency. A later phase must not be treated as
 | Area | Development branch | Remaining evidence |
 |---|---|---|
 | Authorization and approvals | Quorum, immutable evidence, exact context and deterministic limits | Verify upgrade with representative existing policies |
-| Notifications | Signed approval events, scoped configuration, retries and replay controls | Exercise a real controlled HTTPS receiver |
-| Integrations | GitHub creation adapter, local MCP server and A2A host mapping | Live provider confirmation and framework compatibility tests |
+| Notifications | Signed approval events, retries and a local HTTPS receiver | Verify deployed egress, production DNS and receiver deduplication |
+| Integrations | GitHub creation adapter, MCP client, LangChain tools and LangGraph sample | Live provider confirmation and additional framework testing |
 | Developer tools | Node.js, TypeScript, Python, receipt CLI and local playground | Package release checks and user feedback |
 | Operations | Recovery drills, role separation, process limits and metrics | Image verification, deployment exercise and independent review |
 

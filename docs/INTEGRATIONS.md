@@ -84,9 +84,25 @@ Ask the client to call `readTotals`, then `calculateMean`, then `exportTotals`. 
 
 The wrapper implements a small [MCP 2025-06-18 tools](https://modelcontextprotocol.io/specification/2025-06-18/server/tools) subset over [stdio](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports). One child process owns one in-memory sandbox with a ten-minute mandate, 20 allowed uses, 1,024 unique request IDs and a 65,536-character line limit. Every new tool request is a separate invocation. It processes requests serially and has no remote transport, durable retry ledger or cancellation support. Never reuse the demonstration's self-issued credentials or mandate bootstrap for a shared server.
 
+## Tested Python client, LangChain tools and LangGraph
+
+The [compatibility exercise](../examples/compatibility/mcp_graph.py) launches the actual Node server through the [official Python MCP client](https://github.com/modelcontextprotocol/python-sdk). It binds three [LangChain tools](https://docs.langchain.com/oss/python/langchain/tools) and executes two in a compiled [LangGraph state graph](https://docs.langchain.com/oss/python/langgraph/graph-api). No model, API token, hosted session or provider account is required.
+
+Use Node.js 22.23.1 on your PATH and CPython 3.12 on Linux x86_64. The optional [wheel pins and hashes](../examples/compatibility/requirements.txt) target this platform. They include MCP 1.26.0, LangChain Core 1.2.18 and LangGraph 1.0.9. Keep these dependencies in an isolated environment outside the repository. From the repository root after `npm ci --ignore-scripts`, run the following.
+
+```sh
+venv=$(mktemp -d)
+python3.12 -m venv "$venv"
+"$venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r examples/compatibility/requirements.txt
+"$venv/bin/python" -m pip check
+"$venv/bin/python" -I examples/compatibility/mcp_graph.py
+```
+
+The graph reads three totals and checks their mean of 34. The Node router verifies a signed receipt for each call. The Python adapter checks the target and successful completion, then returns only the result to the graph. The exercise checks that the two attempts and receipts differ, that export stops for review, and that a forged identity and an unregistered tool are rejected. It does not resume an approval or perform live third-party actions.
+
 ## Framework integration patterns
 
-These are host design patterns. No framework packages or version-specific bindings are installed or tested here. Use the stdio sample with a compatible client, or call the protected router in a trusted service. Register only protected tools. Keep provider credentials inaccessible to the model, code execution sandbox and alternate direct tools.
+The exercise above tests the local LangChain and LangGraph path. CrewAI, AutoGen and LlamaIndex remain design patterns without tested bindings. Use the stdio sample with a compatible client, or call the protected router in a trusted service. Register only protected tools. Keep provider credentials inaccessible to the model, code execution sandbox and alternate direct tools.
 
 | Host | Where to apply the check | What to persist or return |
 | --- | --- | --- |

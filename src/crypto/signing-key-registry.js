@@ -87,6 +87,10 @@ export class PostgresSigningKeyRegistry {
           throw new Error('SIGNING_KEY_REVOKED');
         }
 
+        if (existing.rows[0]?.status === STATUS.RETIRED) {
+          throw new Error('SIGNING_KEY_RETIRED');
+        }
+
         await client.query(
           `UPDATE mandate.signing_keys
            SET status = 'RETIRED', retired_at = COALESCE(retired_at, $4::timestamptz)

@@ -2,6 +2,7 @@
 
 | Document | Purpose |
 |---|---|
+| [Release checks](./RELEASE_CHECKS.md) | Local proofs, deployment evidence and stop conditions |
 | [Policy guide](./POLICY.md) | Matching, constraints, overlapping mandates and revocation |
 | [Design decisions](./DESIGN_DECISIONS.md) | Enforcement and trust boundaries |
 | [Tool integrations](./INTEGRATIONS.md) | SDK, MCP, GitHub sandbox and framework examples |

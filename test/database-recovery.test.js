@@ -93,7 +93,7 @@ test('database tool receives credentials only through PostgreSQL environment var
   assert.equal(observed.options.env.PGDATABASE, 'mandate');
   assert.equal(observed.options.env.PGUSER, 'user');
   assert.equal(observed.options.env.PGPASSWORD, 'secret');
-  assert.equal(observed.options.env.PGSSLMODE, 'require');
+  assert.equal(observed.options.env.PGSSLMODE, 'verify-full');
   assert.equal(observed.args.some((value) => value.includes('secret')), false);
   assert.deepEqual(observed.options.stdio, ['ignore', 'ignore', 'pipe']);
 });
@@ -115,7 +115,7 @@ test('database tool failures return safe codes without exposing stderr text', as
     return child;
   };
   await assert.rejects(
-    runDatabaseTool('pg_dump', [], { databaseUrl: 'postgresql://db/app', spawnImpl }),
+    runDatabaseTool('pg_dump', [], { databaseUrl: 'postgresql://db/app', databaseSsl: true, spawnImpl }),
     (error) => {
       assert.equal(error.code, 'DATABASE_TOOL_FAILED');
       assert.equal(error.stderrObserved, true);

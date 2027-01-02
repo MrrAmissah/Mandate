@@ -8,6 +8,7 @@ import { issueReceipt, verifyReceipt } from './domain/receipts.js';
 import { DomainError } from './domain/errors.js';
 import { paginate, parsePageRequest } from './http/pagination.js';
 import {
+  logInternalError,
   readJson,
   requestFingerprint,
   resolveRequestId,
@@ -25,6 +26,7 @@ async function idempotentMutation({
   scope,
   key,
   fingerprint,
+  authorizationKey,
   execute
 }) {
   return store.transaction(async (transaction) => transaction.idempotent(
@@ -33,7 +35,7 @@ async function idempotentMutation({
     key,
     fingerprint,
     () => execute(transaction)
-  ));
+  ), { authorizationKey });
 }
 
 async function listResponse(store, ownership, kind, url, timestampField) {
@@ -223,6 +225,8 @@ export function createApp({ store, signer, apiKey, authenticator, decisionMetric
           store,
           ownership,
           scope: 'authorize',
+          authorizationKey: typeof body?.mandateId === 'string'
+            ? JSON.stringify([ownership.tenantId, ownership.environment, body.mandateId.trim()]) : undefined,
           key: request.headers['idempotency-key'],
           fingerprint: requestFingerprint({ method, pathname: url.pathname, body }),
           execute: async (transaction) => {
@@ -350,7 +354,7 @@ export function createApp({ store, signer, apiKey, authenticator, decisionMetric
           }
         });
       }
-      console.error(error);
+      logInternalError(error, requestId);
       return respond(500, {
         error: {
           code: 'INTERNAL_ERROR',
