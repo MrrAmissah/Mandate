@@ -88,7 +88,7 @@ The wrapper implements a small [MCP 2025-06-18 tools](https://modelcontextprotoc
 
 The [compatibility exercise](../examples/compatibility/mcp_graph.py) launches the actual Node server through the [official Python MCP client](https://github.com/modelcontextprotocol/python-sdk). It binds three [LangChain tools](https://docs.langchain.com/oss/python/langchain/tools) and executes two in a compiled [LangGraph state graph](https://docs.langchain.com/oss/python/langgraph/graph-api). No model, API token, hosted session or provider account is required.
 
-Use Node.js 22.23.1 on your PATH and CPython 3.12 on Linux x86_64. The optional [wheel pins and hashes](../examples/compatibility/requirements.txt) target this platform. They include MCP 1.26.0, LangChain Core 1.2.18 and LangGraph 1.0.9. Keep these dependencies in an isolated environment outside the repository. From the repository root after `npm ci --ignore-scripts`, run the following.
+Use Node.js 22.24.0 on your PATH and CPython 3.12 on Linux x86_64. The optional [wheel pins and hashes](../examples/compatibility/requirements.txt) target this platform. They include MCP 1.26.0, LangChain Core 1.2.18 and LangGraph 1.0.9. Keep these dependencies in an isolated environment outside the repository. From the repository root after `npm ci --ignore-scripts`, run the following.
 
 ```sh
 venv=$(mktemp -d)

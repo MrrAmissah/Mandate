@@ -27,6 +27,8 @@ if args[0] == 'buildx':
     assert '--push' not in args and '--sbom=true' in args and '--provenance=mode=min' in args
     assert sys.stdin.buffer.read(1)
     rev = args[args.index('--label')+1].split('=')[1]
+    assert args[args.index('--tag')+1] == 'localhost/mandate:' + rev
+    assert args[args.index('--output')+1] == 'type=oci,dest=image,tar=false'
     platform = dict(os='linux', architecture='amd64')
     cfg = ref(dict(**platform, config=dict(User='10001:10001', Labels={'org.opencontainers.image.revision':rev})))
     layer = ref('bytes')
@@ -35,7 +37,7 @@ if args[0] == 'buildx':
         (P('image/blobs/sha256') / layer['digest'][7:]).write_bytes(b'changed')
     subject = 'a'*64 if case=='wrongSubject' else image['digest'][7:]
     def statement(kind, data):
-        return ref(dict(subject=[dict(digest=dict(sha256=subject))],predicateType=kind,predicate=data),
+        return ref(dict(subject=[] if case=="empty" else [dict(digest=dict(sha256=subject))],predicateType=kind,predicate=data),
                    mediaType='application/vnd.in-toto+json')
     layers = [statement('https://spdx.dev/Document',dict(spdxVersion='SPDX-2.3',packages=['pg']))]
     if case != 'missing':
@@ -55,10 +57,12 @@ elif args[0] == 'image':
     age = 72 if case == 'stale' else 1
     when = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=age)
     write(P(args[args.index('--cache-dir')+1])/'db/metadata.json',dict(UpdatedAt=when.isoformat()))
-    results = [{'Class':'os-pkgs','Packages':[{'Name':'libc6'}]}]
+    results = [{'Class':'os-pkgs','Packages':[{'Name':'musl'}]}]
     if case != 'partial': results.append({'Class':'lang-pkgs','Packages':[{'Name':'pg'}]})
+    if case == 'tooling': results[1]['Packages'].append({'Name':'npm'})
+    if case == 'missingOS': results[0]['Packages'] = []
     results[0]['Vulnerabilities'] = [{'Severity':case if case.isupper() else 'LOW'}]
-    write(P('scan.json'),dict(ArtifactType='container_image',Metadata=dict(OS={},ImageID='other' if case=='mismatch' else config),
+    write(P('scan.json'),dict(ArtifactType='container_image',Metadata=dict(OS=dict(Family="alpine"),ImageID='other' if case=='mismatch' else config),
                               Results=results))
 `;
 
@@ -77,6 +81,7 @@ test('release gate binds the scanned config, inventory and provenance to one cle
   git('-c','user.name=Fixture','-c','user.email=local@example.invalid','commit','-qm','fixture');
   const failures = {
     HIGH:'Blocking', CRITICAL:'Blocking', UNKNOWN:'Blocking', missing:'Missing SBOM', tamper:'Corrupt OCI',
+    empty:'Wrong attestation', tooling:'Unexpected package manager', missingOS:'Incomplete OS',
     wrongSubject:'Wrong attestation', mismatch:'different image', partial:'Incomplete OS', stale:'Stale',
     broken:'non-zero exit status', dirty:'Clean checkout'
   };

@@ -10,6 +10,6 @@ Start with a real tool call. In a [use case issue](https://github.com/MrrAmissah
 
 ## Local checks
 
-Use Node 22.23.1 and Python 3.10 or newer and OpenSSL 3. Run `npm ci --ignore-scripts` and `npm run check`. For the full local gate install PostgreSQL 16 server and client tools, Docker and Compose, then run `npm run verify:local` as a non-root user. The script creates a disposable database. Never point integration tests at production.
+Use Node 22.24.0 and Python 3.10 or newer and OpenSSL 3. Run `npm ci --ignore-scripts` and `npm run check`. For the full local gate install PostgreSQL 16 server and client tools, Docker and Compose, then run `npm run verify:local` as a non-root user. The script creates a disposable database. Never point integration tests at production.
 
 Use a fresh branch. Include the behavior, tests run, remaining limitations and any migration or rollback implications. Keep the [API contract](openapi.yaml), [policy examples](docs/POLICY.md) and [roadmap](docs/ROADMAP.md) in sync. Add negative tests for changes that grant authority.

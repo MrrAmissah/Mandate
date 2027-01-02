@@ -1,6 +1,6 @@
 # Mandate Console
 
-Use Node 22.23.1 on a trusted development machine. From the repository root run
+Use Node 22.24.0 on a trusted development machine. From the repository root run
 
 ```sh
 npm ci --ignore-scripts

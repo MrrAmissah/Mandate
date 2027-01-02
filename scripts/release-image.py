@@ -114,8 +114,11 @@ def check_scan(report, config_digest, database, now):
         for issue in result.get("Vulnerabilities", []):
             level = issue["Severity"]
             findings[level] = findings.get(level, 0) + 1
-    require(("os-pkgs", "libc6") in packages and ("lang-pkgs", "pg") in packages,
+    require(report["Metadata"]["OS"].get("Family") == "alpine", "Unexpected OS family")
+    require(("os-pkgs", "musl") in packages and ("lang-pkgs", "pg") in packages,
             "Incomplete OS or Node package inventory")
+    require(not any(name in {"npm", "yarn", "corepack"} for _, name in packages),
+            "Unexpected package manager in runtime")
     require(set(findings) <= {"LOW", "MEDIUM"}, "Blocking vulnerability findings. Review scan.json")
     return findings
 
@@ -158,6 +161,7 @@ def main():
         try:
             with archive.open("rb") as context:
                 subprocess.run(["docker", "buildx", "build", "--builder", builder, "--pull",
+                                "--tag", "localhost/mandate:" + revision,
                                 "--platform", args.platform, "--label", "org.opencontainers.image.revision=" + revision,
                                 "--sbom=true", "--provenance=mode=min", "--metadata-file", "build.json",
                                 "--output", "type=oci,dest=image,tar=false", "-"], stdin=context, cwd=out, check=True)

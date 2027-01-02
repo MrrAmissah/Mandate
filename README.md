@@ -172,7 +172,7 @@ The API starts on `http://localhost:8787`.
 
 ### Verify locally
 
-Run `npm run verify:local` with Node.js 22.23.1, Python 3.10+, OpenSSL 3, PostgreSQL 16 server and client tools on PATH, Docker and Compose v2. Run as a regular user. The script installs dependencies in a temporary copy, checks the code, runs the demo, builds the verifier package, and tests migrations and recovery against a disposable PostgreSQL cluster. It ignores an inherited `DATABASE_URL`. It also builds the production image, checks the configured user and Node version, and validates Compose.
+Run `npm run verify:local` with Node.js 22.24.0, Python 3.10+, OpenSSL 3, PostgreSQL 16 server and client tools on PATH, Docker and Compose v2. Run as a regular user. The script installs dependencies in a temporary copy, checks the code, runs the demo, builds the verifier package, and tests migrations and recovery against a disposable PostgreSQL cluster. It ignores an inherited `DATABASE_URL`. It also builds the production image, checks the configured user and Node version, and validates Compose.
 
 Without a Docker daemon, use `npm run verify:local -- --no-image`. This still requires Compose v2. It skips the image build and runtime checks, so it gives only a partial result.
 

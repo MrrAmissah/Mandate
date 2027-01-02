@@ -8,8 +8,18 @@ PostgreSQL startup registers the first key in an empty registry. Subsequent star
 
 1. Generate a fresh Ed25519 pair in the approved secret-management system. Mount the versioned PKCS#8 private PEM and SPKI public PEM read-only for the rotation job. The job checks the pair locally. It requires exportable secret files and has no remote KMS signing adapter.
 2. Select a new key ID. Neither key IDs nor key material can be recycled within a tenant and environment.
-3. Use a restricted, attributable PostgreSQL login and supply its `DATABASE_URL` privately. Use TLS with server identity verification for remote connections. The job needs schema usage, tenant reads, signing key reads/inserts/updates, audit sequence reads/inserts/updates, audit event inserts and outbox inserts. Prove the login grants against staging first. Do not use a database owner. The default outbox operator login lacks signing-key privileges.
+3. Use a restricted, attributable PostgreSQL login and supply its `DATABASE_URL` privately. Use TLS with server identity verification for remote connections. The job needs schema usage, tenant reads, signing key reads/inserts/updates, audit sequence reads/inserts/updates, audit event inserts, read access to the returned audit sequence column and outbox inserts. Prove the login grants against staging first. Do not use a database owner. The default outbox operator login lacks signing-key privileges.
 4. Rehearse the transition with a test tenant. Confirm the external verifier has an independently trusted public-key source and the outbox handler can process `signing_key.rotated`. Schedule a receipt issuance pause and drain signing requests before applying the change.
+
+### Restricted login
+
+Grant database connection access separately. Using an administrator session on the intended migrated database, apply the [tested grant file](../deployment/rotation-grants.sql) to an existing dedicated login. Use individual login names for attribution.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v rotation_role=rotation_drill -f deployment/rotation-grants.sql
+```
+
+The audit writer uses `INSERT ... RETURNING sequence`. Granting only `INSERT` lets preview pass but rolls back application. The column grant leaves event data unreadable to a fresh restricted login. Check existing and inherited privileges separately. These grants span the database, so restrict this login to trusted key custodians.
 
 ## Preview and apply
 

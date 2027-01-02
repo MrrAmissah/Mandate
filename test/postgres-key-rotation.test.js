@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createReceiptSigner } from '../src/crypto/receipt-signer.js';
@@ -81,4 +81,56 @@ test('PostgreSQL rotation binds the reviewed plan, serializes contenders and rec
   assert.equal(discoverable.find(k => k.status === 'ACTIVE').keyId,next.keyId);
   assert.equal(await registry.verifyActiveSigner(createReceiptSigner(next)),true);
   assert.doesNotMatch(JSON.stringify(await store.list('auditEvents',owner)),/BEGIN .*KEY/);
+});
+
+test('restricted rotation login can return the audit sequence without reading event contents', {
+  skip: !process.env.DATABASE_URL
+}, async () => {
+  const pool = await createPostgresPool({ connectionString:process.env.DATABASE_URL });
+  const role = 'rotation_' + randomUUID().replaceAll('-', '');
+  const password = randomUUID();
+  const url = new URL(process.env.DATABASE_URL);
+  url.username = role;
+  url.password = password;
+  const tenantId = 'ten_' + randomUUID();
+  const owner = { tenantId, environment:'test' };
+  let restricted, created = false;
+  try {
+    await applyMigrations(pool, { logger:{ log() {} } });
+    await pool.query("INSERT INTO mandate.tenants VALUES ($1,'Restricted rotation','ACTIVE',now(),now())", [tenantId]);
+    const registry = new PostgresSigningKeyRegistry(pool, owner);
+    const first = createReceiptSigner({ keyId:'key_original' });
+    await registry.registerActive({ ...first, bootstrapOnly:true });
+    await pool.query(`CREATE ROLE ${role} LOGIN PASSWORD '${password}' NOSUPERUSER NOINHERIT NOCREATEDB NOCREATEROLE`);
+    created = true;
+    const db = (await pool.query('SELECT quote_ident(current_database()) AS name')).rows[0].name;
+    await pool.query(`GRANT CONNECT ON DATABASE ${db} TO ${role}`);
+    const grants = readFileSync(new URL('../deployment/rotation-grants.sql', import.meta.url), 'utf8')
+      .replaceAll(':"rotation_role"', role);
+    await pool.query(grants);
+    await pool.query(`REVOKE SELECT (sequence) ON mandate.audit_events FROM ${role}`);
+    restricted = await createPostgresPool({ connectionString:url.href, max:1 });
+    const store = new PostgresStore(restricted);
+    const candidate = rotationCandidate(materials(tenantId, 'key_replacement'));
+    const plan = await rotateSigningKey(store, candidate);
+    assert.equal(plan.operator, role);
+    await assert.rejects(rotateSigningKey(store,candidate,plan.confirmation), { code:'42501' });
+    assert.equal(await registry.verifyActiveSigner(first), true);
+    const observer = new PostgresStore(pool);
+    assert.deepEqual(await observer.list('auditEvents',owner), []);
+    assert.deepEqual(await observer.list('outboxMessages',owner), []);
+    await pool.query(grants);
+    await assert.rejects(restricted.query('SELECT data FROM mandate.audit_events LIMIT 1'), { code:'42501' });
+    const result = await rotateSigningKey(store,candidate,plan.confirmation);
+    assert.equal(result.applied,true);
+    const [event] = await observer.list('auditEvents',owner);
+    assert.equal(event.actorId,role);
+    assert.equal(event.id,result.auditEventId);
+    assert.equal((await observer.list('outboxMessages',owner))[0].auditEventId,event.id);
+  } finally {
+    await restricted?.end();
+    try {
+      if (created) await pool.query(`DROP OWNED BY ${role}; DROP ROLE ${role}`);
+    } finally { await pool.end(); }
+  }
 });

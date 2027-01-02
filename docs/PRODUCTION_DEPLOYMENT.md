@@ -22,14 +22,15 @@ Idempotency cleanup and dead-letter inspection/replay use separate maintenance/o
 
 `Dockerfile` produces one non-root runtime image for every process. The final image:
 
-- pins Node.js 22.23.1 Bookworm-slim by both tag and immutable SHA-256 digest in every stage;
-- installs production dependencies with `npm ci --omit=dev --ignore-scripts`;
+- pins Node.js 22.24.0 Alpine 3.25 by tag and immutable SHA-256 digest for both build inputs;
+- installs production dependencies with `npm ci --omit=dev --ignore-scripts` in a separate build stage;
+- copies the cleaned Alpine filesystem into a fresh final stage, retaining OS package metadata and excluding npm, npx, Yarn and Corepack;
 - runs as UID/GID `10001`;
 - contains no test tree, Git history, environment file or local secret;
 - uses a secret-aware entry point;
 - supports a read-only root filesystem and a small no-exec `/tmp` tmpfs.
 
-Container commands invoke Node directly rather than `npm run`, so a read-only runtime does not depend on npm cache or error-log writes. CI pins its PostgreSQL service by digest, builds the real image, verifies its configured user, runs the Node binary from the image and renders the complete Compose topology.
+The runtime uses musl. Test native extensions and externally mounted worker modules against this exact image. The build and smoke checks verify runtime identity, Node version, Alpine package metadata, PostgreSQL driver loading and absence of Node package managers. Container commands invoke Node directly rather than `npm run`, so a read-only runtime does not depend on npm cache or error-log writes. CI pins its PostgreSQL service by digest, builds the real image, verifies its configured user, runs the Node binary from the image and renders the complete Compose topology.
 
 Deployments should promote the same image digest between environments. Do not rebuild separately for test and live.
 

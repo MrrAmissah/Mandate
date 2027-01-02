@@ -14,7 +14,7 @@ done
 for tool in initdb pg_ctl pg_dump pg_restore; do
   "$tool" --version | grep -q 'PostgreSQL) 16\.' || { echo "Expected PostgreSQL 16 for $tool" >&2; exit 1; }
 done
-node --version | grep -Fx v22.23.1 || { echo "Expected Node.js 22.23.1 to match CI" >&2; exit 1; }
+node --version | grep -Fx v22.24.0 || { echo "Expected Node.js 22.24.0 to match CI" >&2; exit 1; }
 if [[ $mode == --full ]]; then docker info >/dev/null; fi
 if docker compose version >/dev/null 2>&1; then
   compose=(docker compose)
@@ -78,7 +78,7 @@ if [[ $mode == --full ]]; then
   docker build --pull --tag "$image" .
   built=true
   test "$(docker image inspect "$image" --format '{{.Config.User}}')" = '10001:10001'
-  docker run --rm --entrypoint node "$image" --version | grep -Fx 'v22.23.1'
+  docker run --rm --entrypoint node "$image" --version | grep -Fx 'v22.24.0'
 else
   echo 'PARTIAL verification. Docker build, runtime user and image Node version skipped.' >&2
 fi

@@ -12,7 +12,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('production image runs as a fixed non-root user with the secret entrypoint', async () => {
   const dockerfile = await read('Dockerfile');
-  assert.match(dockerfile, /node:22\.23\.1-bookworm-slim/);
+  assert.match(dockerfile, /node:22\.24\.0-alpine3\.25/);
   assert.match(dockerfile, /npm ci --omit=dev --ignore-scripts/);
   assert.match(dockerfile, /USER 10001:10001/);
   assert.match(dockerfile, /ENTRYPOINT \["\/usr\/local\/bin\/mandate-entrypoint"\]/);

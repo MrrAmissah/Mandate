@@ -1,10 +1,11 @@
+import "./check-runtime.js";
 import { strict as assert } from 'node:assert';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 assert.equal(process.getuid(), 10001);
 assert.equal(process.getgid(), 10001);
-assert.equal(process.version, 'v22.23.1');
+assert.equal(process.version, 'v22.24.0');
 const apiKey = (await readFile('/run/secrets/api-key', 'utf8')).trim();
 async function call(path, status, body, key = apiKey) {
   const response = await fetch('http://127.0.0.1:8787/' + path, {
